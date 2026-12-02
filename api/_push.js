@@ -193,11 +193,12 @@ async function limpar() {
 
 /* ORDEM DE SERVIÇO NOVA (Diário de obra › Programação): avisa quem recebeu. Tudo é conferido no banco — a ordem existe, quem
    pede é o Administrador ou está em "Quem programa" — e a mesma pessoa é avisada uma vez só de cada ordem. */
-async function ordem(p, osUid) {
+async function ordem(p, uids) {
   if (!pronto()) return { ok: false, msg: 'As notificações ainda não estão prontas no servidor.' };
-  if (!/^[a-z0-9]{6,40}$/.test(osUid)) return { ok: false, msg: 'Ordem não encontrada.' };
-  const plan = async f => { const r = await fetch(`${URL_SB}/rest/v1/planejamento?select=row_data&${f}&order=id.desc&limit=3`, { headers: cab() }); if (!r.ok) throw new Error('banco: erro ' + r.status); return (await r.json()).map(x => x.row_data || {}).filter(x => !x._lixeira_em); };
-  const o = (await plan(`row_data->>tipo=eq.os_servico&row_data->>os_uid=eq.${osUid}`))[0];
+  if (!uids.length || uids.some(x => !/^[a-z0-9]{6,40}$/.test(x))) return { ok: false, msg: 'Ordem não encontrada.' };
+  const plan = async (f, n) => { const r = await fetch(`${URL_SB}/rest/v1/planejamento?select=row_data&${f}&order=id.desc&limit=${n || 3}`, { headers: cab() }); if (!r.ok) throw new Error('banco: erro ' + r.status); return (await r.json()).map(x => x.row_data || {}).filter(x => !x._lixeira_em); };
+  const todas = []; for (let i = 0; i < uids.length; i += 50) todas.push(...await plan(`row_data->>tipo=eq.os_servico&row_data->>os_uid=in.(${uids.slice(i, i + 50).join(',')})`, 50));
+  const o = todas.find(x => x.os_uid === uids[0]);
   if (!o || o.concluida_em) return { ok: false, msg: 'Ordem não encontrada.' };
   if (!p.adm) {
     const c = (await plan('row_data->>tipo=eq.cfg_os'))[0] || {}; let L = c.programa;
@@ -208,10 +209,12 @@ async function ordem(p, osUid) {
   if (!r.ok) throw new Error('usuários: erro ' + r.status);
   const para = String(o.para_id || ''), u = (await r.json()).find(x => !/inativ|bloque|desativ/i.test(String(x.status || '')) && (String(x.tipo_usuario || '').toLowerCase() === 'externo' ? String(x.email || '').trim().toLowerCase() === para : String(x.cpf || '').replace(/\D/g, '') === para) && para);
   if (!u) return { ok: false, msg: 'Não achei o usuário que recebeu a ordem.' };
-  const aviso = 'os:' + osUid, ja = await ler(`${tipo('mensagem_app')}&row_data->>para=eq.${u.id}&row_data->>aviso=eq.${encodeURIComponent(aviso)}`, 1);
+  const aviso = 'os:' + uids[0], ja = await ler(`${tipo('mensagem_app')}&row_data->>para=eq.${u.id}&row_data->>aviso=eq.${encodeURIComponent(aviso)}`, 1);
   if (ja.length) return { ok: true, repetido: true, aparelhos: 1 };
   const dia = String(o.data || '').split('-').reverse().join('/');
-  const s = await mandar({ ids: [String(u.id)] }, { titulo: 'Nova ordem de serviço para você', texto: `OS ${String(o.num || '').padStart(3, '0')} — ${o.servico || ''}\nDia: ${dia}\nEndereço: ${o.endereco || ''}\nObra: ${o.titulo_obra || ''}\nProgramada por ${o.programado_por || ''}\n\nAbra em Diário de obra › Programação.`, aviso, urgente: true });
+  const minhas2 = todas.filter(x => String(x.para_id || '') === para && !x.concluida_em), n = minhas2.length, num = x => x.ss ? 'SS ' + x.ss : x.num ? 'OS ' + String(x.num).padStart(3, '0') : 'Sem SS';
+  const texto = n > 1 ? `${n} ordens para ${dia}:\n` + minhas2.slice(0, 30).map(x => `• ${num(x)} — ${x.endereco || ''}`).join('\n') + (n > 30 ? `\n… e mais ${n - 30}` : '') : `${num(o)} — ${o.servico || ''}\nDia: ${dia}\nEndereço: ${o.endereco || ''}`;
+  const s = await mandar({ ids: [String(u.id)] }, { titulo: n > 1 ? `${n} novas ordens de serviço para você` : 'Nova ordem de serviço para você', texto: `${texto}\nObra: ${o.titulo_obra || ''}\nProgramada por ${o.programado_por || ''}\n\nAbra em Diário de obra › Programação.`, aviso, urgente: true });
   return { ok: true, aparelhos: s.aparelhos, entregues: s.entregues };
 }
 
