@@ -31,6 +31,7 @@ module.exports = async (req, res) => {
         const r = await PU.mandar({ ids: [p.uidn] }, { titulo: 'Teste do app da Vixsul', texto: 'As notificações estão funcionando neste aparelho. Os avisos e relatórios marcados para você vão chegar assim, como no WhatsApp.', aviso: 'teste', urgente: true });
         return responder(200, { ...r, ok: r.ok !== false, msg: r.aparelhos ? '' : 'Nenhum aparelho ligado para você ainda.' });
       }
+      case 'os': return responder(200, await PU.ordem(p, String(b.os_uid || '')));   // avisa quem recebeu uma ordem de serviço
       case 'mensagens': return responder(200, await PU.mensagens(p));
       case 'lidas': return responder(200, await PU.lidas(p, b.ids));
       case 'anexo': return responder(200, await PU.anexo(p, b.id));

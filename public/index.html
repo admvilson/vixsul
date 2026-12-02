@@ -13324,27 +13324,27 @@ const Eng=(function(){
   // pergunta "Sim, …" / "Não" do Diário de produção (com a janela simples de reserva)
   const simNaoRdo=(tit,msg,sim,ico)=>PMF().simNao?PMF().simNao(tit,msg,sim,ico):window.vxPergunta(tit,msg,sim||'Sim','Não');
   async function fecharDiaRdo(r){
-    if(!r||rdoFechado(r))return toast('Este dia já está fechado.','success');if(!meuRdo(r))return toast('Só quem registrou (ou o Administrador) fecha este dia.','error');
+    if(!r||rdoFechado(r))return toast('Este dia já está fechado.','success');if(!ehAdmRdo())return toast('Só o Administrador fecha o dia.','error');
     // o Administrador fecha quando quiser — também o dia reaberto, o em branco e o com pendências; quem registrou também
     // fecha com pendências (o sistema avisa o que falta: fica para o Administrador resolver na aba Pendências)
     const vazio=!preenchidoRdo(r),P=vazio?{adm:[],voce:[]}:pendRdo(r),falta=[...P.adm,...P.voce].map(p=>p.txt);
     const aviso=vazio?'<br><br>⚠ Este diário <b>não foi preenchido</b> — ele fica fechado em branco.':falta.length?`<br><br>⚠ Ainda falta: <b>${fe(falta.join(' · '))}</b> — ${ehAdmRdo()?'ele fica fechado com pendências (na aba Pendências).':'isso fica para o Administrador resolver.'}`:'';
     if(!(await simNaoRdo(`Fechar o dia ${brDe(dt(r.data))}?`,`O diário de <b>${fe(brDe(dt(r.data)))}</b> da obra <b>${fe(r.titulo_obra)}</b> não poderá mais ser alterado (equipe, equipamentos, serviços e fotos ficam como estão). <b>Só o Administrador pode reabrir.</b>${aviso}<br><br>Deseja realmente fechar o dia?`,'Sim, fechar','fa-lock')))return;
-    try{await executar(()=>salvar('Diário de obra',{...r,fechado:{em:todayDateTime(),por:eu().nome,auto:false},aberto_ate:''},r.rowid));toast(`Dia ${brDe(dt(r.data))} fechado.`,'success');}catch(e){toast(e.message||String(e),'error');}
+    try{await executar(async()=>{for(const x of regsDia(r.titulo_obra,r.data))await salvar('Diário de obra',{...x,fechado:{em:todayDateTime(),por:eu().nome,auto:false},aberto_ate:''},x.rowid);});toast(`Dia ${brDe(dt(r.data))} fechado.`,'success');}catch(e){toast(e.message||String(e),'error');}
   }
   async function reabrirDiaRdo(r){
     if(!r)return;if(!ehAdmRdo())return toast('Só o Administrador reabre um dia fechado.','error');
     const horas=await horasReabrirRdo(`Reabrir o dia ${brDe(dt(r.data))}`,`O diário de <b>${fe(brDe(dt(r.data)))}</b> da obra <b>${fe(r.titulo_obra)}</b> volta a poder ser alterado pelo tempo que você escolher.`,'Reabrir');
     if(!horas)return;
     const ate=new Date(Date.now()+horas*3600e3);
-    try{await executar(()=>salvar('Diário de obra',{...r,fechado:null,reaberto:{em:todayDateTime(),por:eu().nome,horas},aberto_ate:ate.toISOString()},r.rowid));toast(`Dia ${brDe(dt(r.data))} reaberto até ${hmAte(ate)}.`,'success');}catch(e){toast(e.message||String(e),'error');}
+    try{await executar(async()=>{for(const x of regsDia(r.titulo_obra,r.data))await salvar('Diário de obra',{...x,fechado:null,reaberto:{em:todayDateTime(),por:eu().nome,horas},aberto_ate:ate.toISOString()},x.rowid);});toast(`Dia ${brDe(dt(r.data))} reaberto até ${hmAte(ate)}.`,'success');}catch(e){toast(e.message||String(e),'error');}
   }
   /* "Registrar dia" à mão NÃO EXISTE MAIS (o dono pediu, 24/11): os dias nascem sozinhos às 6h nas obras que o Administrador
      marca em "Diário automático". Abrir um dia a partir de uma lista (ex.: um abastecimento): o formulário dele, para quem pode
      mexer; senão o "Ver tudo" */
-  function abrirDiaRdo(ob,d){const r=rdoDoDia(ob,d);
+  function abrirDiaRdo(ob,d){const r=diaRdo(ob,d);
     if(!r)return verRdo({titulo_obra:ob,data:d,_virtual:true});
-    if(!rdoFechado(r)&&(meuRdo(r)||ligadoRdo()))return formulario(cfgFormRdo(r),r);
+    if(!diaFechadoRdo(ob,d)&&(podePreencherRdo()||ligadoRdo()))return abrirMeuRdo(ob,d);
     verRdo(r);}
   // dia SEM registro do diário (só com insumos ou combustível lançados): abre só essas partes, já com a obra e o dia
   function abrirLigRdo(ob,iso){const j=formulario(cfgFormRdo(null,{soLig:true}),null);if(!j)return;
@@ -13363,9 +13363,9 @@ const Eng=(function(){
     const cabV=vir?`<div class="fin-aviso" style="background:#F2F4F7;border-color:#E4E7EC"><div><i class="fas fa-book"></i> Este dia <b>não tem registro do diário</b> — só insumos ou combustível lançados.</div></div>`
       :fech?`<div class="fin-aviso" style="background:#F2F4F7;border-color:#E4E7EC"><div><i class="fas fa-lock"></i> <b>Dia fechado</b> ${fechadoManual(r)?`por ${fe(f.por||'')}${f.em?' em '+fe(brDe(dt(String(f.em).slice(0,10))))+' '+fe(String(f.em).slice(11,16)):''}`:'automaticamente às 19h'}. Nada pode ser alterado${ehAdmRdo()?' — como Administrador, você pode reabrir':'; só o Administrador reabre'}.</div></div>`
       :`<div class="fin-aviso" style="background:#EEF4FF;border-color:#C7D7FE"><div><i class="fas fa-lock-open"></i> <b>Dia aberto</b>${reabertoRdo(r)?` — reaberto até ${hmAte(new Date(r.aberto_ate))}`:r.data===hojeRdo()?' — fecha às 19h':''}.${meuRdo(r)?' Para mudar alguma coisa, use <b>Alterar</b> no dia.':''}</div></div>`;
-    janela(vir?`Insumos e combustível de ${brDe(dt(r.data))}`:`Diário de ${brDe(dt(r.data))}`,`${cabV}
+    janela(vir?`Insumos e combustível de ${brDe(dt(r.data))}`:r._dia?`Resumo do dia ${brDe(dt(r.data))}`:`Registro de ${autorRdo(r)} — ${brDe(dt(r.data))}`,`${cabV}
       <ul class="rdo-ver">${linha('fa-helmet-safety','Obra',r.titulo_obra)}${linha('fa-cloud-sun','Tempo',tempo)}${linha('fa-people-group','Equipe',r.efetivo_total?`${r.efetivo_total} pessoa(s)${r.efetivo_desc?' — '+r.efetivo_desc:''}`:'')}${linha('fa-user-group','Quem trabalhou',nomes.join(', '))}${linha('fa-tractor','Máquinas e equipamentos',txtEquipRdo(r))}${hf.length?`<li><i class="fas fa-gauge-high"></i><div><b>Fotos do horímetro</b><div class="rdo-hfotos" data-ver-hf>${hf.map((x,k)=>`<button type="button" data-k="${k}" title="Ampliar — ${fe(x.rot)} (${fe(x.quando)})"><img ${GS.fotoSis.attrs(x.im,false,200)} alt=""><span>${fe(x.rot)}<b>${fe(x.quando)}</b></span></button>`).join('')}</div></div></li>`:''}${camposV}${matV}${abV}${fd.length?`<li><i class="fas fa-images"></i><div><b>Fotos do dia (${fd.length})</b><div class="rdo-ver-fotos" data-ver-fd>${fd.map((x,k)=>`<button type="button" data-k="${k}" title="Ampliar"><img ${GS.fotoSis.attrs(x,false,200)} data-driveid="${fe(x.drive_file_id||'')}" loading="lazy" alt="" onerror="UI.ImagensObra._imgErro(this)"></button>`).join('')}</div></div></li>`:''}${linha('fa-user-pen','Registrado por',r.responsavel||r.criado_por)}</ul>`,
-      [ehAdmRdo()&&fech?{html:'<i class="fas fa-lock-open"></i> Reabrir o dia',acao:()=>{setTimeout(()=>reabrirDiaRdo(r),10);}}:null,vir?null:{html:'<i class="fas fa-file-pdf"></i> PDF',cls:'pri',acao:()=>{pdfDiario([r],`${r.titulo_obra} · ${brDe(dt(r.data))}`);}}].filter(Boolean),640);
+      [!vir&&!r._dia&&!fech&&preenchidoRdo(r)&&meuRdo(r)?{html:'<i class="fas fa-trash"></i> Excluir',acao:()=>{setTimeout(()=>apagar(CFG_RDO,r,`registro de ${autorRdo(r)} — ${brDe(dt(r.data))}`),10);}}:null,!vir&&!r._dia&&!fech&&preenchidoRdo(r)&&meuRdo(r)?{html:'<i class="fas fa-pen"></i> Alterar',acao:()=>{setTimeout(()=>formulario(cfgFormRdo(r),r),10);}}:null,ehAdmRdo()&&fech?{html:'<i class="fas fa-lock-open"></i> Reabrir o dia',acao:()=>{setTimeout(()=>reabrirDiaRdo(r),10);}}:null,vir?null:{html:'<i class="fas fa-file-pdf"></i> PDF',cls:'pri',acao:()=>{pdfDiario([r],`${r.titulo_obra} · ${brDe(dt(r.data))}`);}}].filter(Boolean),640);
     const vh=document.querySelector('#fin-jan [data-ver-hf]');if(vh)vh.addEventListener('click',ev=>{const b=ev.target.closest('button[data-k]');if(b)verFotosHor(fotosHorimetro(r).map(x=>({uid:x.im.foto_uid,thumb:x.im.thumb_uid,rot:x.rot,quando:x.quando})),+b.dataset.k);});
     const vd=document.querySelector('#fin-jan [data-ver-fd]');if(vd)vd.addEventListener('click',ev=>{const b=ev.target.closest('button[data-k]');if(b)verFotosHor(fd.map(x=>fotoDiaItem(x,r.data)),+b.dataset.k);});
   }
@@ -13398,7 +13398,7 @@ const Eng=(function(){
     if(!ehAdmRdo())return toast('Só o Administrador escolhe as obras com diário automático.','error');
     const L=(D().obras||[]).map(o=>({o,ob:nomeObra(o),and:!!(Eng.emAndamento&&Eng.emAndamento(o))})).filter(x=>x.ob).sort((a,b)=>(b.and-a.and)||a.ob.localeCompare(b.ob,'pt-BR'));
     if(!L.length)return toast('Cadastre uma obra primeiro.','error');
-    const j=janela('Diário automático',`<div class="fin-resumo">Nas obras marcadas, o diário de cada dia é <b>criado sozinho às 6h</b>, em branco, e espera alguém da obra preencher. Quem preencher primeiro fica como responsável. Às 19h o dia fecha, preenchido ou não.</div>
+    const j=janela('Diário automático',`<div class="fin-resumo">Nas obras marcadas, o diário de cada dia é <b>criado sozinho às 6h</b>, em branco, e espera alguém da obra preencher. Cada usuário preenche o registro dele no mesmo dia. Às 19h o dia fecha, preenchido ou não.</div>
       <ul class="rdo-auto-lista">${L.map((x,i)=>`<li><label><input type="checkbox" data-auto="${i}" ${x.o.diario_auto==='sim'?'checked':''}><span><b>${fe(x.ob)}</b><small>${x.and?'em andamento':fe(statusObra(x.o)||'—')}</small></span></label></li>`).join('')}</ul>`,
       [{html:'<i class="fas fa-floppy-disk"></i> Salvar',cls:'pri',acao:async jj=>{
         const mud=L.map((x,i)=>({x,v:jj.querySelector(`[data-auto="${i}"]`).checked?'sim':''})).filter(z=>(z.x.o.diario_auto||'')!==z.v);
@@ -13423,7 +13423,7 @@ const Eng=(function(){
     let campos=C.campos.map(c=>({...c,ops:c.ops.slice(),pos:c.pos.slice()})),funcoes=C.funcoes.slice();
     // quem acessa: 'p:parte' ou 'c:campo' → os usuários marcados (sem lista na configuração = todos marcados)
     const acesso=new Map(),ini=(ch,quem)=>acesso.set(ch,new Set(Array.isArray(quem)?quem.map(String):todos));
-    PARTES_RDO.forEach(([k])=>ini('p:'+k,C.partes[k].quem));campos.forEach(c=>ini('c:'+c.k,c.quem));
+    ini('x:preenche',C.preenche);PARTES_RDO.forEach(([k])=>ini('p:'+k,C.partes[k].quem));campos.forEach(c=>ini('c:'+c.k,c.quem));
     const htmlPartes=()=>partes.map((p,i)=>`<label class="rdo-cfg-parte"><input type="checkbox" data-cp="${i}" ${p.ativo?'checked':''}><i class="fas ${p.ic}"></i><span>${fe(p.rot)}</span></label>`).join('');
     const htmlFun=()=>funcoes.length?funcoes.map((f,i)=>`<span class="rdo-cfg-fn">${fe(f)}<button type="button" data-cf-x="${i}" title="Tirar esta função" aria-label="Tirar ${fe(f)}">×</button></span>`).join(''):'<small class="rv-dica">Nenhuma: o efetivo começa vazio e quem preenche inclui as funções do dia.</small>';
     const htmlPos=c=>{const ops=c.tipo==='check'?opsChkRdo(c):c.ops;return ops.length?ops.map(o=>`<label class="rdo-cc-ck"><input type="checkbox" data-cc-p value="${fe(o)}" ${c.pos.includes(o)?'checked':''}> ${fe(c.tipo==='check'&&!c.ops.length?'Marcada':o)}</label>`).join(''):'<small class="rv-dica">Escreva as opções ao lado (uma por linha).</small>';};
@@ -13440,7 +13440,7 @@ const Eng=(function(){
         <div class="fin-fld"><label>Nome do campo extra</label><input data-cc="det" value="${fe(c.det||'')}" placeholder="Ex.: Descreva a ocorrência" maxlength="60"><label class="rdo-cc-ck"><input type="checkbox" data-cc="det_obg" ${c.det_obg!==false?'checked':''}> Campo extra obrigatório</label></div></div>
       <div class="rdo-cc-tab" ${c.tipo==='tabela'?'':'hidden'}><div class="fin-fld"><label>Colunas da tabela (quem preenche inclui quantas linhas precisar)</label>${htmlCols(c)}</div>
         <button type="button" class="fin-bt mini" data-cl-add><i class="fas fa-plus"></i> Mais uma coluna</button></div></div>`;
-    const colunas=()=>PARTES_RDO.filter((p,i)=>partes[i].ativo).map(([k,rot,ic])=>({ch:'p:'+k,rot,ic})).concat(campos.filter(c=>String(c.nome||'').trim()).map(c=>({ch:'c:'+c.k,rot:String(c.nome).trim(),ic:icoCampo(c)})));
+    const colunas=()=>[{ch:'x:preenche',rot:'Preenche o diário',ic:'fa-pen'}].concat(PARTES_RDO.filter((p,i)=>partes[i].ativo).map(([k,rot,ic])=>({ch:'p:'+k,rot,ic}))).concat(campos.filter(c=>String(c.nome||'').trim()).map(c=>({ch:'c:'+c.k,rot:String(c.nome).trim(),ic:icoCampo(c)})));
     const htmlAcesso=()=>{const cols=colunas();if(!us.length)return '<div class="fin-vazio">Não consegui carregar a lista de usuários.</div>';
       return `<table data-sem-ordem><thead><tr><th>Usuário</th>${cols.map(c=>`<th title="${fe(c.rot)}"><i class="fas ${c.ic}"></i><span>${fe(c.rot)}</span></th>`).join('')}</tr></thead><tbody>${us.map(u=>{const id=idUsuarioRdo(u),adm=admU(u);
         return `<tr><td><b>${fe(u.nome||id)}</b><small>${fe(adm?'Administrador — acessa tudo':(u.perfil||''))}</small></td>${cols.map(c=>`<td><input type="checkbox" data-ac="${fe(c.ch)}" value="${fe(id)}" ${adm?'checked disabled':((acesso.get(c.ch)||new Set()).has(id)?'checked':'')} aria-label="${fe((u.nome||id)+' — '+c.rot)}"></td>`).join('')}</tr>`;}).join('')}</tbody></table>`;};
@@ -13453,7 +13453,7 @@ const Eng=(function(){
         <h4>Campos do dia</h4><p class="rv-dica">O nome de cada campo e o que ele aceita: <b>texto</b> (várias linhas ou uma só), <b>número</b> ou <b>lista suspensa</b>. Na lista, escreva as opções e marque as <b>positivas</b>: escolhida uma delas, aparece sempre o <b>campo extra</b> para informar sobre ela (ex.: <i>Teve ocorrência?</i> Sim → <i>Descreva a ocorrência</i>). <b>Obrigatório</b> nunca trava o Salvar: o que faltar vira pendência para o Administrador. Tirar um campo não apaga o que já foi escrito nele.</p>
         <div class="rdo-ccs" data-cfg-campos>${campos.map(htmlCampo).join('')}</div>
         <div class="rv-cfg-lin"><button type="button" class="fin-bt mini" data-cc-add><i class="fas fa-plus"></i> Novo campo</button><button type="button" class="fin-bt mini" data-cfg-padrao title="Os três campos de sempre, as quatro funções e todas as partes para todos"><i class="fas fa-rotate-left"></i> Voltar ao padrão</button></div>
-        <h4>Quem acessa cada parte do dia</h4><p class="rv-dica">Marcado = a pessoa vê e preenche aquela parte no formulário do dia; desmarcado, a parte não aparece para ela. Quem acessa <b>Insumos</b> ou <b>Combustível</b> lança essas partes também no dia registrado por outra pessoa. O Administrador acessa tudo.</p>
+        <h4>Quem acessa cada parte do dia</h4><p class="rv-dica">Marcado = a pessoa vê e preenche aquela parte no formulário do dia; desmarcado, a parte não aparece para ela. Quem acessa <b>Insumos</b> ou <b>Combustível</b> lança essas partes também no dia registrado por outra pessoa. O Administrador acessa tudo. <b>Preenche o diário</b> = a pessoa tem o registro dela em cada dia. <b>Informa o tempo</b> começa desmarcado: só o Administrador e quem você marcar.</p>
         <div class="rv-cfg-papeis rdo-cfg-acesso" data-cfg-acesso>${htmlAcesso()}</div></div>`,
       [{html:'<i class="fas fa-floppy-disk"></i> Salvar a configuração',cls:'pri',acao:async jj=>{lerTela();
         const nomes=campos.map(c=>String(c.nome||'').trim());
@@ -13467,13 +13467,13 @@ const Eng=(function(){
           const cl=c.cols.find(x=>x.t==='lista'&&!x.ops.length);if(cl)throw new Error(`"${nm}" › "${cl.n}": escreva as opções da lista, separadas por ponto e vírgula.`);}
         const ruimT=campos.find(c=>!simplesRdo(c)&&+c.min>0&&+c.max>0&&+c.min>+c.max);if(ruimT)throw new Error(`"${String(ruimT.nome).trim()}": o mínimo de caracteres é maior que o máximo.`);
         if(!partes.some(p=>p.ativo)&&!campos.length)throw new Error('Deixe pelo menos uma parte ou um campo no diário.');
-        const quemDe=ch=>{const s=acesso.get(ch);if(!s)return null;const L=todos.filter(id=>s.has(id));return L.length===todos.length?null:L;};
+        const quemDe=ch=>{const s=acesso.get(ch);if(!s)return null;const L=todos.filter(id=>s.has(id));return L.length===todos.length&&ch!=='p:tempo'?null:L;};
         const P={};PARTES_RDO.forEach(([k],i)=>{P[k]={ativo:partes[i].ativo,quem:quemDe('p:'+k)};});
         const r0=cfgRegRdo(),simples=simplesRdo,hj=hojeRdo();
         /* desde: de que dia em diante a regra do campo vira pendência. Campo novo, que passou a ser obrigatório, ganhou mínimo de
            caracteres ou virou lista: só de hoje em diante — os dias de antes não ganham pendência por uma regra que não existia */
         const desdeDe=c=>{const a=C.campos.find(x=>x.k===c.k);if(!a)return hj;return (c.obg&&!a.obg)||(+c.min>0&&!(+a.min>0))||(c.tipo!==a.tipo&&(c.obg||c.tipo==='lista'))?hj:(a.desde||'');};
-        const novo={...(r0?limpoRdo(r0):{}),tipo:'cfg_diario',partes:P,funcoes:funcoes.slice(),campos:campos.map(c=>({k:c.k,nome:String(c.nome).trim(),tipo:c.tipo,obg:!!c.obg,ph:c.ph||'',min:simples(c)?0:(+c.min||0),max:simples(c)?0:(+c.max||0),...(c.tipo==='lista'||c.tipo==='check'?{ops:c.ops,pos:c.pos,det:c.det||'',det_obg:c.det_obg!==false}:{}),...(c.tipo==='tabela'?{cols:c.cols.map(cl=>({id:cl.id,n:cl.n,t:cl.t,ops:cl.t==='lista'?cl.ops:[]}))}:{}),quem:quemDe('c:'+c.k),desde:desdeDe(c)})),
+        const novo={...(r0?limpoRdo(r0):{}),tipo:'cfg_diario',preenche:quemDe('x:preenche'),preenche_nomes:us.filter(u=>!admU(u)&&acesso.get('x:preenche').has(idUsuarioRdo(u))).map(u=>({id:idUsuarioRdo(u),nome:u.nome||'',obras:Array.isArray(u.obrasPermitidas)?u.obrasPermitidas.map(String):[]})),partes:P,funcoes:funcoes.slice(),campos:campos.map(c=>({k:c.k,nome:String(c.nome).trim(),tipo:c.tipo,obg:!!c.obg,ph:c.ph||'',min:simples(c)?0:(+c.min||0),max:simples(c)?0:(+c.max||0),...(c.tipo==='lista'||c.tipo==='check'?{ops:c.ops,pos:c.pos,det:c.det||'',det_obg:c.det_obg!==false}:{}),...(c.tipo==='tabela'?{cols:c.cols.map(cl=>({id:cl.id,n:cl.n,t:cl.t,ops:cl.t==='lista'?cl.ops:[]}))}:{}),quem:quemDe('c:'+c.k),desde:desdeDe(c)})),
           atualizado_em:todayDateTime(),atualizado_por:eu().nome,data_lancamento:(r0&&r0.data_lancamento)||todayDateTime()};
         await executar(()=>salvar('Planejamento',novo,r0?r0.rowid:null));toast('Configuração do diário salva — já vale no próximo formulário do dia.','success');}}],980);
     // lê a tela para a memória (antes de redesenhar uma parte)
@@ -13496,7 +13496,7 @@ const Eng=(function(){
       if(ev.target.closest('[data-cc-add]')){lerTela();const c={k:'cp_'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),nome:'',tipo:'area',obg:false,ph:'',min:0,max:0,ops:[],pos:[],det:'',det_obg:true,cols:[],quem:null};
         campos.push(c);acesso.set('c:'+c.k,new Set(todos));pintarCampos();pintarAcesso();const ins=cBox.querySelectorAll('[data-cc="nome"]');if(ins.length)ins[ins.length-1].focus();return;}
       if(ev.target.closest('[data-cfg-padrao]')){if(!(await vxPergunta('Voltar ao padrão?','Os campos voltam a ser os três de sempre (Serviços executados, Ocorrências e problemas, Visitas e fiscalização), as funções do efetivo voltam a ser as quatro do padrão e todas as partes ficam ligadas, para todos. Nada é gravado até você clicar em <b>Salvar a configuração</b>.','Sim, voltar ao padrão','Não')))return;
-        campos=CAMPOS_PADRAO.map(c=>({...c,ops:[],pos:[],quem:null}));funcoes=FUNCOES_PADRAO.slice();partes.forEach(p=>{p.ativo=true;});acesso.clear();PARTES_RDO.forEach(([k])=>ini('p:'+k,null));campos.forEach(c=>ini('c:'+c.k,null));
+        campos=CAMPOS_PADRAO.map(c=>({...c,ops:[],pos:[],quem:null}));funcoes=FUNCOES_PADRAO.slice();partes.forEach(p=>{p.ativo=true;});acesso.clear();ini('x:preenche',null);PARTES_RDO.forEach(([k])=>ini('p:'+k,k==='tempo'?[]:null));campos.forEach(c=>ini('c:'+c.k,null));
         j.querySelector('[data-cfg-partes]').innerHTML=htmlPartes();fBox.innerHTML=htmlFun();pintarCampos();pintarAcesso();return;}
       const el=ev.target.closest('.rdo-cc[data-ci]');if(!el)return;const i=+el.dataset.ci;
       if(ev.target.closest('[data-cl-add]')){lerTela();const c=campos[i];c.cols=(c.cols||[]).concat({id:novoIdColRdo(),n:'',t:'texto',ops:[]});pintarCampos();
@@ -13551,7 +13551,7 @@ const Eng=(function(){
                  dia (na chave do campo; o do extra em chave_det). Tirar um campo não apaga o que já foi escrito nele;
        funcoes — as funções do efetivo que já vêm em todo dia.
      Nada configurado: vale o padrão (os três campos de sempre, todas as partes para todos). */
-  const PARTES_RDO=[['tempo','Tempo (manhã e tarde)','fa-cloud-sun'],['equipe','Equipe do dia','fa-people-group'],['maquinas','Máquinas e equipamentos','fa-tractor'],['fotos','Fotos do dia','fa-camera'],['materiais','Insumos e ferramentas','fa-boxes-stacked'],['combustivel','Combustível (abastecimentos e horímetro)','fa-gas-pump']];
+  const PARTES_RDO=[['tempo','Informa o tempo (manhã e tarde)','fa-cloud-sun'],['equipe','Equipe do dia','fa-people-group'],['maquinas','Máquinas e equipamentos','fa-tractor'],['fotos','Fotos do dia','fa-camera'],['materiais','Insumos e ferramentas','fa-boxes-stacked'],['combustivel','Combustível (abastecimentos e horímetro)','fa-gas-pump']];
   const FUNCOES_PADRAO=['Encarregado','Encanador','Servente','Operador de máquina'];
   const CAMPOS_PADRAO=[{k:'atividades',nome:'Serviços executados',tipo:'area',obg:true,ph:'O que foi feito hoje, com local e quantidade quando possível'},
     {k:'ocorrencias',nome:'Ocorrências e problemas',tipo:'area',obg:false,ph:'Paralisações, acidentes, falta de material, interferências…'},
@@ -13574,7 +13574,7 @@ const Eng=(function(){
   function montarCfgRdo(){const c=cfgRegRdo()||{},P=objDe(c.partes),partes={};
     PARTES_RDO.forEach(([k])=>{const x=P[k]||{};partes[k]={ativo:x.ativo!==false,quem:Array.isArray(x.quem)?x.quem.map(String):null};});
     const cs=listaDe(c.campos),campos=(cs&&cs.length?cs:CAMPOS_PADRAO).filter(x=>x&&x.k&&String(x.nome||'').trim()).map(x=>({...x,nome:String(x.nome).trim(),tipo:TIPOS_CAMPO_RDO[x.tipo]?x.tipo:'area',ops:Array.isArray(x.ops)?x.ops.map(String).filter(Boolean):[],pos:Array.isArray(x.pos)?x.pos.map(String):[],cols:(Array.isArray(x.cols)?x.cols:[]).filter(cl=>cl&&cl.id&&String(cl.n||"").trim()).map(cl=>({id:String(cl.id),n:String(cl.n).trim(),t:["texto","num","lista"].includes(cl.t)?cl.t:"texto",ops:Array.isArray(cl.ops)?cl.ops.map(String).filter(Boolean):[]})),quem:Array.isArray(x.quem)?x.quem.map(String):null}));
-    const fs=listaDe(c.funcoes);return {partes,campos,funcoes:fs?fs.map(String).filter(Boolean):FUNCOES_PADRAO.slice()};}
+    const fs=listaDe(c.funcoes);partes.tempo.quem=partes.tempo.quem||[];return {preenche:Array.isArray(listaDe(c.preenche))?listaDe(c.preenche).map(String):null,preenche_nomes:(listaDe(c.preenche_nomes)||[]).filter(u=>u&&u.id).map(u=>({id:String(u.id),nome:String(u.nome||''),obras:(Array.isArray(u.obras)?u.obras:[]).map(String)})),partes,campos,funcoes:fs?fs.map(String).filter(Boolean):FUNCOES_PADRAO.slice()};}
   // as chaves do usuário que podem estar na lista de quem acessa (o CPF do interno, o e-mail do externo)
   const meusIdsRdo=()=>{const s=Auth._session||{};return [s.uid,s.cpf,String(s.cpf||'').replace(/\D/g,''),String(s.email||'').trim().toLowerCase()].filter(Boolean).map(String);};
   const acessaRdo=quem=>ehAdmRdo()||corrigindoRdo()||!Array.isArray(quem)||quem.some(id=>meusIdsRdo().includes(String(id)));
@@ -13589,14 +13589,14 @@ const Eng=(function(){
   // os campos para mostrar um registro: os configurados e, dos três de sempre que saíram da configuração, os que têm valor
   const camposParaVer=r=>{const C=cfgRdo().campos;return C.concat(CAMPOS_PADRAO.filter(p=>!C.some(c=>c.k===p.k)&&String((r&&r[p.k])||'').trim()).map(p=>({...p,ops:[],pos:[],quem:null})));};
   // o valor como texto (lista e caixas: a resposta e o que foi informado no campo extra · tabela: uma linha por linha)
-  const txtCampo=(r,c)=>{if(c.tipo==='tabela')return linhasTabRdo(r,c).map(o=>(c.cols||[]).map(cl=>{const x=String(o[cl.id]==null?'':o[cl.id]).trim();return x?`${cl.n}: ${x}`:'';}).filter(Boolean).join(' · ')).join('\n');
+  const txtCampo=(r,c)=>{if(r&&r._txt&&r._txt[c.k]!=null)return r._txt[c.k];if(c.tipo==='tabela')return linhasTabRdo(r,c).map(o=>(c.cols||[]).map(cl=>{const x=String(o[cl.id]==null?'':o[cl.id]).trim();return x?`${cl.n}: ${x}`:'';}).filter(Boolean).join(' · ')).join('\n');
     let v=String(r&&r[c.k]!=null?r[c.k]:'').trim();if(c.tipo!=='lista'&&c.tipo!=='check')return v;
     if(c.tipo==='check')v=c.ops&&c.ops.length?marcasRdo(v).join(', '):(v?'Marcado':'');
     const d=String((r&&r[c.k+'_det'])||'').trim();return v&&d?`${v} — ${d}`:(v||d);};
   // a resposta abre o campo extra (é uma das positivas; nas caixas: uma das marcadas)
   const posCampo=(c,v)=>{if(!c)return false;const s=String(v==null?'':v);if(c.tipo==='lista')return c.pos.includes(s);if(c.tipo==='check')return marcasRdo(s).some(x=>c.pos.includes(x));return false;};
   // o campo "tem alguma coisa" (lista com positivas: só a positiva — "Não" não é ocorrência; texto antigo, fora das opções, conta)
-  const temCampo=(r,c)=>{if(!c)return false;const v=vCampoRdo(r,c);if(!v)return false;return c.tipo!=='lista'||!c.pos.length||c.pos.includes(v)||!c.ops.includes(v);};
+  const temCampo=(r,c)=>{if(!c)return false;if(r&&r._tem&&r._tem[c.k]!=null)return r._tem[c.k];const v=vCampoRdo(r,c);if(!v)return false;return c.tipo!=='lista'||!c.pos.length||c.pos.includes(v)||!c.ops.includes(v);};
   const icoCampo=c=>c.k==='atividades'?'fa-helmet-safety':c.k==='ocorrencias'?'fa-triangle-exclamation':c.k==='visitas'?'fa-user-check':c.tipo==='lista'?'fa-list-ul':c.tipo==='num'?'fa-hashtag':c.tipo==='check'?'fa-square-check':c.tipo==='tabela'?'fa-table':'fa-pen-to-square';
   const regraCampo=c=>{const mn=+c.min||0,mx=+c.max||0;return simplesRdo(c)?'':mn&&mx?(mn===mx?`exatamente ${mx} caracteres`:`de ${mn} a ${mx} caracteres`):mx?`até ${mx} caracteres`:mn?`no mínimo ${mn} caracteres`:'';};
   // a tabela para ver (Ver tudo e PDF) — estilos na própria tabela, para valer também na folha do PDF
@@ -13613,6 +13613,62 @@ const Eng=(function(){
   // o tempo da manhã e da tarde (a "condição do trabalho" saiu — pedido do dono, 24/11; a dos registros antigos fica guardada)
   const htmlTempo=reg=>`<div class="rdo-tempo-prev" data-rdo-tempo-prev hidden></div><div class="rdo-tempo"><div><label>Tempo pela manhã <span class="obg">*</span></label>${chips('clima_manha',CLIMAS,reg&&reg.clima_manha)}</div>
     <div><label>Tempo à tarde <span class="obg">*</span></label>${chips('clima_tarde',CLIMAS,reg&&reg.clima_tarde)}</div></div>`;
+  /* UM DIA SÓ POR OBRA (02/12 — pedido do dono): cada usuário preenche O SEU registro (uma linha dele) e o tempo é do dia (a linha
+     criada às 6h), só de quem o Administrador permite. A lista, o "Ver tudo", o PDF e os resumos usam o dia JUNTADO (juntarRdo):
+     _dia = as linhas; a equipe soma; os textos saem com o nome de quem escreveu. Nada é gravado juntado. */
+  const regsDia=(ob,d)=>(D().diario_obra||[]).filter(r=>r.titulo_obra===ob&&String(r.data)===String(d)).sort((a,b)=>(+a.rowid||0)-(+b.rowid||0));
+  const autorRdo=r=>r.responsavel||r.preenchido_por||r.criado_por||'';
+  function juntarRdo(regs){
+    if(!regs||!regs.length)return null;const F=regs.filter(preenchidoRdo),m={...(F[0]||regs[0])},cl=regs.find(r=>r.clima_manha||r.clima_tarde);m._dia=regs;
+    m.clima_manha=cl?cl.clima_manha||'':'';m.clima_tarde=cl?cl.clima_tarde||'':'';
+    // fechado à mão: só quando todos os registros estão; reaberto: vale o prazo maior
+    const X=F.length?F:regs;m.fechado=X.every(fechadoManual)?X[0].fechado:null;m.aberto_ate=regs.map(r=>r.aberto_ate||'').sort().pop()||'';
+    if(!F.length)return m;
+    m.auto='';m.responsavel=[...new Set(F.map(autorRdo).filter(Boolean))].join(', ');
+    if(F.length===1)return m;
+    m.condicao=(F.find(r=>r.condicao)||{}).condicao||'';
+    const eq={};let tot=0;const desc=[];F.forEach(r=>{Object.entries(jsonDe(r.equipe_json)||{}).forEach(([k,v])=>{eq[k]=(eq[k]||0)+(+v||0);});tot+=numBR(r.efetivo_total)||0;});
+    Object.entries(eq).forEach(([k,n])=>{if(n)desc.push(n+' '+(n>1?pluralFn(k):k.toLowerCase()));});F.forEach(r=>{if(!jsonDe(r.equipe_json)&&r.efetivo_desc)desc.push(r.efetivo_desc);});
+    m.equipe_json=JSON.stringify(eq);m.efetivo_total=tot?String(tot):'';m.efetivo_desc=desc.join(', ');
+    const vn=new Set();m.equipe_nomes=JSON.stringify(F.flatMap(r=>jsonDe(r.equipe_nomes)||[]).filter(x=>{const k=cn(x&&x.nome);if(!k||vn.has(k))return false;vn.add(k);return true;}));
+    // a mesma máquina marcada por dois usuários conta uma vez (a maior quantidade)
+    const mq=new Map(),leg=[];F.forEach(r=>(jsonDe(r.equip_json)||[]).forEach(x=>{if(!x||!x.eq)return;if(x.hor!==false)return leg.push(x);const k=cn(x.eq),a=mq.get(k);if(!a||(+x.qtd||1)>(+a.qtd||1))mq.set(k,x);}));
+    m.equip_json=JSON.stringify(leg.concat([...mq.values()]));m.equipamentos=[...new Set(F.map(r=>r.equipamentos).filter(Boolean))].join('; ');
+    m._txt={};m._tem={};
+    camposParaVer(Object.assign({},...F)).forEach(c=>{const L=F.filter(r=>vCampoRdo(r,c));m._tem[c.k]=F.some(r=>temCampo(r,c));
+      if(c.tipo==='tabela'){m[c.k]=L.flatMap(r=>linhasTabRdo(r,c));return;}
+      m._txt[c.k]=L.length>1?L.map(r=>`${autorRdo(r)}: ${txtCampo(r,c)}`).join('\n'):L.length?txtCampo(L[0],c):'';m[c.k]=m._txt[c.k];});
+    return m;}
+  const diaRdo=(ob,d)=>juntarRdo(regsDia(ob,d));
+  // uma lista de linhas → um item por obra e dia (para as listas e os relatórios)
+  const diasRdo=regs=>{const M=new Map();regs.forEach(r=>{const k=r.titulo_obra+'|'+r.data;if(!M.has(k))M.set(k,[]);M.get(k).push(r);});return [...M.values()].map(L=>juntarRdo(L.sort((a,b)=>(+a.rowid||0)-(+b.rowid||0))));};
+  const meuRegRdo=(ob,d)=>regsDia(ob,d).find(r=>preenchidoRdo(r)&&souEuRdo(donoRdo(r)))||null;
+  const diaFechadoRdo=(ob,d)=>{const m=diaRdo(ob,d);return m?rdoFechado(m):passouHoraRdo(d);};
+  const podeClimaRdo=()=>parteRdo('tempo');
+  // quem preenche o diário (Configurar o diário): sem lista = todos que acessam a tela
+  const podePreencherRdo=()=>{const q=cfgRdo().preenche;return ehAdmRdo()||!Array.isArray(q)||q.some(id=>meusIdsRdo().includes(String(id)));};
+  // quem devia preencher este dia e ainda não preencheu (só quem enxerga a obra)
+  const faltamRdo=m=>{const C=cfgRdo(),o=(D().obras||[]).find(x=>nomeObra(x)===m.titulo_obra),id=o?String(o.rowid):'',F=regsDia(m.titulo_obra,m.data).filter(preenchidoRdo).map(r=>[donoRdo(r).replace(/\D/g,''),donoRdo(r).toLowerCase(),cn(autorRdo(r))]).flat();
+    return C.preenche_nomes.filter(u=>(!u.obras.length||u.obras.includes(id))&&!F.includes(u.id)&&!F.includes(cn(u.nome)));};
+  // o meu registro do dia: altera o que já existe ou começa um
+  function abrirMeuRdo(ob,d){
+    const r=meuRegRdo(ob,d);if(r){if(rdoFechado(r)&&diaFechadoRdo(ob,d))return verRdo(diaRdo(ob,d));return formulario(cfgFormRdo(r),r);}
+    if(diaFechadoRdo(ob,d)&&!(ehAdmRdo()&&!regsDia(ob,d).length))return toast('Este dia está fechado — só o Administrador reabre.','error');
+    if(!podePreencherRdo())return ligadoRdo()?abrirLigRdo(ob,d):toast('O Administrador escolhe quem preenche o diário.','error');
+    const j=formulario(cfgFormRdo(null),null);if(!j)return;const so=j.querySelector('[data-f="titulo_obra"]'),sd=j.querySelector('[data-f="data"]');if(so)so.value=ob;if(sd)sd.value=d;if(j._rdoPrefill)j._rdoPrefill();return j;}
+  // o tempo do dia (manhã e tarde) — só o Administrador e quem ele permite
+  function climaRdo(ob,d){
+    if(!podeClimaRdo())return toast('Só o Administrador (ou quem ele permitir) informa o tempo.','error');
+    if(diaFechadoRdo(ob,d))return toast('Este dia está fechado — só o Administrador reabre.','error');
+    const m=diaRdo(ob,d)||{},j=janela(`Tempo do dia ${brDe(dt(d))}`,`<div class="rdo-form">${htmlTempo(m)}<input type="hidden" data-f="clima_manha" value="${fe(m.clima_manha||'')}"><input type="hidden" data-f="clima_tarde" value="${fe(m.clima_tarde||'')}"></div>`,
+      [{html:'<i class="fas fa-floppy-disk"></i> Salvar',cls:'pri',acao:async()=>{const a=H('clima_manha').value,b=H('clima_tarde').value;if(!a||!b)throw new Error('Marque o tempo da manhã e da tarde.');if(diaFechadoRdo(ob,d))throw new Error('Este dia já fechou.');
+        const L=regsDia(ob,d),r=L.find(x=>x.clima_manha||x.clima_tarde)||L.find(x=>!preenchidoRdo(x))||null;
+        await executar(()=>salvar('Diário de obra',r?{...r,clima_manha:a,clima_tarde:b,clima_por:eu().nome,clima_em:todayDateTime()}:{titulo_obra:ob,data:d,auto:'sim',responsavel:'',clima_manha:a,clima_tarde:b,clima_por:eu().nome,clima_em:todayDateTime(),aberto_ate:m.aberto_ate||'',data_lancamento:todayDateTime()},r?r.rowid:null));toast('Tempo do dia salvo.','success');}}],520);
+    const H=k=>j.querySelector(`[data-f="${k}"]`),marca=(k,v)=>{if(!v)return;const b=j.querySelector(`[data-chips="${k}"] button[data-v="${v}"]`);if(b)b.click();};
+    j.querySelectorAll('[data-chips]').forEach(g=>g.addEventListener('click',ev=>{const b=ev.target.closest('button[data-v]');if(!b)return;g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));H(g.dataset.chips).value=b.dataset.v;}));
+    Tempo.doDia(ob,d).then(p=>{if(!p||!j.isConnected||H('clima_manha').value||H('clima_tarde').value)return;marca('clima_manha',Tempo.clima(p.manha&&p.manha.resumo));marca('clima_tarde',Tempo.clima(p.tarde&&p.tarde.resumo));
+      const t=j.querySelector('[data-rdo-tempo-prev]');if(t){t.hidden=false;t.innerHTML='<i class="fas fa-cloud-sun-rain"></i><div><b>Já veio marcado pela previsão do INMET</b><span>Confira e mude se o tempo foi outro.</span></div>';}}).catch(()=>{});
+    return j;}
   const contEq=(fn,n)=>`<div class="rdo-cont" data-fn="${fe(fn)}"><span>${fe(fn)}</span><div><button type="button" data-mais="-1" aria-label="menos">−</button><input inputmode="numeric" value="${+n||0}"><button type="button" data-mais="1" aria-label="mais">+</button></div></div>`;
   function htmlEquipe(reg){const eq=jsonDe(reg&&reg.equipe_json)||{},nm=jsonDe(reg&&reg.equipe_nomes)||[],fs=cfgRdo().funcoes,todas=fs.concat(Object.keys(eq).filter(fn=>!fs.includes(fn)&&+eq[fn]>0));
     // a equipe pode vir da lista de funcionários (Pessoal e segurança): conta por função sozinha e guarda os nomes
@@ -13846,17 +13902,20 @@ const Eng=(function(){
   const objDe=v=>v&&typeof v==='object'?v:(jsonDe(v)||{});
   function pendRdo(r){
     const adm=[],voce=[];if(!r||!preenchidoRdo(r))return {adm,voce};
+    if(r._dia){r._dia.forEach(x=>{const p=pendRdo(x);adm.push(...p.adm);voce.push(...p.voce);});return {adm,voce};}
+    // o que é do DIA (tempo, equipe, fotos, campo obrigatório, abastecimento) fica no 1º registro e some se qualquer um preencheu
+    const FD=regsDia(r.titulo_obra,r.data).filter(x=>preenchidoRdo(x)&&String(x.rowid)!==String(r.rowid)),ehP=!FD.some(x=>(+x.rowid||0)<(+r.rowid||Infinity)),todosD=FD.concat([r]),clD=regsDia(r.titulo_obra,r.data).concat([r]).some(x=>x.clima_manha&&x.clima_tarde);
     const disp=objDe(r.pend_disp),dia=String(r.data||''),aberto=!rdoFechado(r)&&dia===hojeRdo()&&!passouHoraRdo(dia),legado=!r.pend_v&&r.parcial!=='sim';
     const add=(k,txt,o)=>{if(disp[k])return;(o&&o.voce?voce:adm).push({k,txt,...(o||{})});};
     if(!legado){
-      if(parteAtivaRdo('tempo')&&(!r.clima_manha||!r.clima_tarde))add('tempo','Tempo (manhã e tarde) não foi marcado');
-      if(parteAtivaRdo('equipe')&&!(numBR(r.efetivo_total)>0))add('equipe','Equipe do dia não informada');
+      if(ehP&&parteAtivaRdo('tempo')&&!clD)add('tempo','Tempo (manhã e tarde) não foi marcado');
+      if(ehP&&parteAtivaRdo('equipe')&&!todosD.some(x=>numBR(x.efetivo_total)>0))add('equipe','Equipe do dia não informada');
       // os campos configurados (o horímetro saiu do diário em 24/11: agora é anotado no abastecimento, com a foto)
-      cfgRdo().campos.forEach(c=>{const f=faltaCampo(r,c);if(!f)return;const k=c.k==='atividades'&&f==='vazio'?'servicos':(f==='vazio'?'campo':f)+':'+c.k;
+      cfgRdo().campos.forEach(c=>{const f=faltaCampo(r,c);if(!f||(f==='vazio'&&(!ehP||todosD.some(x=>faltaCampo(x,c)!=='vazio'))))return;const k=c.k==='atividades'&&f==='vazio'?'servicos':(f==='vazio'?'campo':f)+':'+c.k;
         add(k,f==='vazio'?`${c.nome}: não preenchido`:f==='det'?`${c.nome}: falta informar “${c.det||'o detalhe da resposta'}”`:`${c.nome}: menos de ${c.min} caracteres`);});
-      if(parteAtivaRdo('fotos')&&!fotosDoRegistro(r).length)add('fotos',aberto?'Fotos do dia: inclua até as 19h':'Sem fotos do dia',aberto?{voce:true}:null);}
+      if(ehP&&parteAtivaRdo('fotos')&&!Eng.fotosDoDia(r.titulo_obra,r.data).length)add('fotos',aberto?'Fotos do dia: inclua até as 19h':'Sem fotos do dia',aberto?{voce:true}:null);}
     // os abastecimentos lançados pelo diário (foto_v): sem a foto do horímetro, ou com o número que não saiu da foto
-    if(parteAtivaRdo('combustivel'))abDoDia(r.titulo_obra,dia).filter(p=>p.foto_v).forEach(p=>{const f=objDe(p.horimetro_foto),q=`${fmtQtd(val(p.litros))} L`;
+    if(ehP&&parteAtivaRdo('combustivel'))abDoDia(r.titulo_obra,dia).filter(p=>p.foto_v).forEach(p=>{const f=objDe(p.horimetro_foto),q=`${fmtQtd(val(p.litros))} L`;
       if(!f.uid)add('abfoto:'+p.rowid,`Abastecimento de ${q} sem a foto do horímetro`,aberto?{voce:true}:null);
       else if(!(numBR(p.horimetro)>0))add('abhor:'+p.rowid,`Conferir o horímetro do abastecimento de ${q} (o número não saiu da foto)`);});
     return {adm,voce};}
@@ -13875,7 +13934,7 @@ const Eng=(function(){
   const podeAutoRdo=(j,reg)=>{const H=k=>j.querySelector(`[data-f="${k}"]`),ob=(H('titulo_obra')||{}).value,dia=(H('data')||{}).value,base=j._regAuto||reg;
     if(j._soLig||!ob||!dia||dia>hojeRdo())return false;
     if(base)return j._regAuto?true:(meuRdo(base)&&(!rdoFechado(base)||ehAdmRdo()));
-    return !passouHoraRdo(dia)||ehAdmRdo();};
+    return podePreencherRdo()&&(!diaFechadoRdo(ob,dia)||ehAdmRdo());};
   async function autoSalvarRdo(j,reg){
     if(!podeAutoRdo(j,reg))return false;
     const H=k=>j.querySelector(`[data-f="${k}"]`),base=j._regAuto||reg||null;if(j._somaEquip)j._somaEquip();
@@ -13883,7 +13942,7 @@ const Eng=(function(){
     for(const c of (j._cfgRdo||CFG_RDO).campos){if(c.tipo==='sec'||c.tipo==='html')continue;const el=H(c.k);if(el)o[c.k]=String(el.value||'').trim();}
     if(!base||!base.rowid)o._ins_uid=j._insUid;
     o.parcial=faltaRdo(o,base,j)?'sim':'';o.pend_v='1';
-    if(!base){o.criado_por=eu().nome;o.criado_por_id=eu().id;o.responsavel=eu().nome;if(passouHoraRdo(o.data))o.aberto_ate=new Date(Date.now()+3600e3).toISOString();}
+    if(!base){o.criado_por=eu().nome;o.criado_por_id=eu().id;o.responsavel=eu().nome;if(passouHoraRdo(o.data))o.aberto_ate=(diaRdo(o.titulo_obra,o.data)||{}).aberto_ate||new Date(Date.now()+3600e3).toISOString();}
     else if(!preenchidoRdo(base)){o.preenchido_por=eu().nome;o.preenchido_por_id=eu().id;o.responsavel=eu().nome;o.preenchido_em=todayDateTime();}
     const rid=base&&base.rowid;delete o.rowid;delete o.visualId;delete o._aba;
     await salvar('Diário de obra',o,rid||null);
@@ -14018,7 +14077,7 @@ const Eng=(function(){
     if(reg&&!meuRdo(reg))return 'Só quem registrou pode alterar este registro do diário.';
     // fechamento: dia fechado não muda; dia futuro não registra; dia que já encerrou às 19h só o Administrador registra (e fica aberto por 1 hora)
     if(reg&&rdoFechado(reg))return `O dia ${brDe(dt(reg.data))} está fechado — só o Administrador reabre.`;
-    if(!reg&&passouHoraRdo(o.data)){if(!ehAdmRdo())return `O diário de ${brDe(dt(o.data))} encerrou às 19h. Peça ao Administrador para registrar este dia.`;o.aberto_ate=new Date(Date.now()+3600e3).toISOString();}
+    if(!reg){const g=diaRdo(o.titulo_obra,o.data);if(g?rdoFechado(g):passouHoraRdo(o.data)&&!ehAdmRdo())return `O diário de ${brDe(dt(o.data))} está fechado — só o Administrador reabre.`;if(!podePreencherRdo())return 'O Administrador escolhe quem preenche o diário.';if(passouHoraRdo(o.data))o.aberto_ate=(g&&g.aberto_ate)||new Date(Date.now()+3600e3).toISOString();}
     // lista sem a resposta positiva: o campo extra dela fica vazio (não guarda o que foi escrito para outra resposta)
     cfgRdo().campos.forEach(c=>{if((c.tipo==='lista'||c.tipo==='check')&&j&&j.querySelector(`[data-f="${c.k}_det"]`)&&!posCampo(c,o[c.k]))o[c.k+'_det']='';});
     /* NADA do que falta impede o Salvar (o dono pediu): tempo, equipe, campos obrigatórios e fotos do dia. Grava, e a janela
@@ -14046,7 +14105,7 @@ const Eng=(function(){
       {k:'efetivo_total',tipo:'oculto'},{k:'efetivo_desc',tipo:'oculto'},{k:'equipe_json',tipo:'oculto'},{k:'equipe_nomes',tipo:'oculto'},
       {k:'equipamentos',tipo:'oculto'},{k:'equip_json',tipo:'oculto'},
       {k:'_dia',tipo:'html',html:r=>htmlDiaRdo(r,soLig)}];
-    if(P('tempo'))campos.push({k:'_s2',tipo:'sec',label:'<i class="fas fa-cloud-sun"></i> Tempo'},{k:'_tempo',tipo:'html',html:htmlTempo});
+    if(P('tempo')&&corrigindoRdo(reg))campos.push({k:'_s2',tipo:'sec',label:'<i class="fas fa-cloud-sun"></i> Tempo'},{k:'_tempo',tipo:'html',html:htmlTempo});
     if(P('equipe'))campos.push({k:'_s3',tipo:'sec',label:'<i class="fas fa-people-group"></i> Equipe no dia'},{k:'_equipe',tipo:'html',html:htmlEquipe});
     if(P('maquinas'))campos.push({k:'_s4',tipo:'sec',label:'<i class="fas fa-tractor"></i> Máquinas e equipamentos do dia'},{k:'_equip',tipo:'html',html:htmlEquip});
     const cs=soLig?[]:C.campos.filter(c=>acessaRdo(c.quem));
@@ -14159,7 +14218,7 @@ const Eng=(function(){
   // diferentes), cada registro mostra as fotos de quem o fez (as sem dono ficam no primeiro)
   function fotosDoRegistro(r){
     const todas=Eng.fotosDoDia(r.titulo_obra,r.data),regs=(D().diario_obra||[]).filter(x=>x.titulo_obra===r.titulo_obra&&x.data===r.data);
-    if(regs.length<=1)return todas;
+    if(r._dia||regs.length<=1)return todas;
     return todas.filter(f=>{const dono=regs.find(x=>donoRdo(x)===String(f.enviado_por_id||''));return dono?dono===r:r===regs[0];});
   }
   // as fotos de um dia do diário para baixar: as 4 do horímetro e as do dia, com nomes que dizem de onde são
@@ -14250,7 +14309,7 @@ const Eng=(function(){
   const podeAbaRdo=a=>!UI.podeSub||UI.podeSub('diario',a);
   const abasRdo=()=>{const nOs=usaOs()?abertasOs():0,n=GS.reprov&&GS.reprov.pendentes&&podeAbaRdo('fisc')?GS.reprov.pendentes():0,np=podePendRdo()?pendLista().length:0;
     // (as abas Materiais e Combustível saíram em 24/11 — o dono pediu: os dois ficam dentro de cada dia)
-    return `<div class="gf-abas doc-abas"><button type="button" class="gf-aba ${!['fisc','pend','prog'].includes(RD.aba)?'on':''}" data-rd="aba" data-rd-aba="dias"><i class="fas fa-calendar-day"></i> Registros do dia</button>${usaOs()?`<button type="button" class="gf-aba ${RD.aba==='prog'?'on':''}" data-rd="aba" data-rd-aba="prog"><i class="fas fa-calendar-check"></i> Programação${nOs?` <b class="rv-aba-n" title="${nOs} ordem(ns) para fazer">${nOs}</b>`:''}</button>`:''}<button type="button" class="gf-aba ${RD.aba==='fisc'?'on':''}" data-rd="aba" data-rd-aba="fisc"><i class="fas fa-clipboard-check"></i> Fiscalização${n?` <b class="rv-aba-n" title="${n} aguardando correção">${n}</b>`:''}</button>${podePendRdo()?`<button type="button" class="gf-aba ${RD.aba==='pend'?'on':''}" data-rd="aba" data-rd-aba="pend"><i class="fas fa-list-check"></i> Pendências${np?` <b class="rv-aba-n" title="${np} dia(s) com pendência neste mês">${np}</b>`:''}</button>`:''}</div>`;};
+    return `<div class="gf-abas doc-abas"><button type="button" class="gf-aba ${!['fisc','pend','prog','loc'].includes(RD.aba)?'on':''}" data-rd="aba" data-rd-aba="dias"><i class="fas fa-calendar-day"></i> Registros do dia</button>${usaOs()?`<button type="button" class="gf-aba ${RD.aba==='prog'?'on':''}" data-rd="aba" data-rd-aba="prog"><i class="fas fa-calendar-check"></i> Programação${nOs?` <b class="rv-aba-n" title="${nOs} ordem(ns) para fazer">${nOs}</b>`:''}</button>`:''}<button type="button" class="gf-aba ${RD.aba==='fisc'?'on':''}" data-rd="aba" data-rd-aba="fisc"><i class="fas fa-clipboard-check"></i> Fiscalização${n?` <b class="rv-aba-n" title="${n} aguardando correção">${n}</b>`:''}</button>${podePendRdo()?`<button type="button" class="gf-aba ${RD.aba==='pend'?'on':''}" data-rd="aba" data-rd-aba="pend"><i class="fas fa-list-check"></i> Pendências${np?` <b class="rv-aba-n" title="${np} dia(s) com pendência neste mês">${np}</b>`:''}</button>`:''}${ehAdmRdo()?`<button type="button" class="gf-aba ${RD.aba==='loc'?'on':''}" data-rd="aba" data-rd-aba="loc"><i class="fas fa-location-dot"></i> Localização</button>`:''}</div>`;};
   /* ── ABA PENDÊNCIAS (só o Administrador): os dias do mês (e da obra) escolhidos que têm pendência do Administrador ── */
   function pendLista(){const mes=RD.mes===''?hojeRdo().slice(0,7):RD.mes;
     return (D().diario_obra||[]).filter(r=>preenchidoRdo(r)&&(!RD.obra||r.titulo_obra===RD.obra)&&(mes==='__todos'||String(r.data||'').startsWith(mes)))
@@ -14638,10 +14697,11 @@ const Eng=(function(){
     GS.baixarCSV('combustivel',['Dia','Obra','Máquina','Litros','Valor','R$ por litro','Horímetro','Foto do horímetro','Posto','Observação'],L.map(x=>{const li=val(x.litros),va=val(x.valor);return [brDe(dt(x.data)),x.titulo_obra,x.maquina||MAQ_FIXA,n2(li),n2(va),li>0?n2(va/li):'',numBR(x.horimetro)>0?String(x.horimetro).replace('.',','):'',objDe(x.horimetro_foto).uid?'sim':'',x.fornecedor||'',x.obs||''];}));
     toast(`${L.length} abastecimento(s) exportado(s).`,'success');}
   /* ═══ PROGRAMAÇÃO DE SERVIÇOS — as ordens de serviço (o dono pediu, 02/12) ═══
-     Tudo no Planejamento (só usuário interno grava nele):
+     Tudo no Planejamento:
        cfg_os     — colunas a mais da tabela e quem programa / quem recebe (só o Administrador muda; guarda id e nome, para quem
                     programa não precisar ler a lista de usuários);
        os_servico — a ordem: Programada → Em execução (já tem foto) → Concluída (concluida_em). Só quem recebeu executa;
+       (usuário externo grava por causa do seguranca/passo-8-ordens-de-servico.sql)
        os_foto    — uma linha por foto (fase inicio/durante/fim). Separadas da ordem para uma gravação não passar por cima da outra.
      Finalizar exige foto nas três fases e a localização do aparelho naquela hora. */
   const OS={sit:'todas',para:''};
@@ -14709,7 +14769,11 @@ const Eng=(function(){
         if(o.ponto&&!pontoOs(o.ponto))return 'Não achei as coordenadas no ponto exato. Cole as coordenadas (ex.: -14.86123, -40.83912) ou deixe em branco — o mapa usa o endereço.';
         o.para=p.nome;o.para_id=p.id;
         if(!r){o.tipo='os_servico';o.os_uid=uidOs;o._ins_uid=uidOs;o.num=String(Math.max(0,...todasOs().map(x=>+x.num||0))+1);o.programado_por=eu().nome;o.programado_por_id=eu().id;o.programado_em=new Date().toISOString();}
-        return '';}};
+        return '';},
+      depois:async o=>{if(reg&&String(reg.para_id)===String(o.para_id))return;
+        try{const r=await fetch('https://vixsul.vercel.app/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'os',os_uid:o.os_uid})}),x=await r.json();
+          if(!x.ok)toast('Serviço programado, mas o aviso não saiu: '+(x.msg||'erro'),'error');else toast(x.aparelhos?`${o.para} foi avisado(a) no celular.`:`Serviço programado. ${o.para} ainda não ligou as notificações no celular — o aviso ficou no sino.`,x.aparelhos?'success':'info');}
+        catch(e){toast('Serviço programado, mas o aviso não saiu (internet ou serviço fora do ar).','error');}}};
     const uidOs='os'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
     const j=formulario(cfg,reg?{...reg,para:atual?atual.rot:reg.para}:null);
     j.addEventListener('click',async ev=>{const q=k=>j.querySelector(`[data-f="${k}"]`);
@@ -14759,15 +14823,15 @@ const Eng=(function(){
     if(!ehAdmRdo())return toast('Só o Administrador configura a programação.','error');
     let us=[];if(UI._showBusy)UI._showBusy('Carregando os usuários…');
     try{us=await listarUsuariosRdo();}catch(e){return toast(e.message||String(e),'error');}finally{if(UI._hideBusy)UI._hideBusy();}
-    us=us.filter(u=>idUsuarioRdo(u)&&String(u.tipoUsuario||'').toLowerCase()!=='externo'&&!/inativ|bloque|desativ|exclu/i.test(String(u.status||''))&&UI.permNivelDe(u,'diario')!=='nenhum').sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+    us=us.filter(u=>idUsuarioRdo(u)&&!/inativ|bloque|desativ|exclu/i.test(String(u.status||''))&&UI.permNivelDe(u,'diario')!=='nenhum').sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
     const C=cfgOs();let cols=C.cols.map(c=>({...c}));
     const TP=[['texto','Texto'],['num','Número'],['lista','Lista suspensa']];
     const htmlC=()=>cols.map((c,i)=>`<div class="rdo-cc-col" data-col="${i}"><input data-cl="n" value="${fe(c.n)}" placeholder="Nome da coluna" maxlength="40"><select data-cl="t">${TP.map(([k,r])=>`<option value="${k}" ${c.t===k?'selected':''}>${r}</option>`).join('')}</select><input data-cl="ops" value="${fe(c.ops.join('; '))}" placeholder="Opções separadas por ; (ex.: Alta; Baixa)" ${c.t==='lista'?'':'hidden'}><button type="button" class="rv-ic err" data-cl-x="${i}" title="Tirar a coluna" aria-label="Tirar a coluna"><i class="fas fa-xmark"></i></button></div>`).join('')||'<small class="rv-dica">Nenhuma coluna a mais.</small>';
     const ler=()=>{cols=[...j.querySelectorAll('.rdo-cc-col[data-col]')].map(d=>{const q=k=>d.querySelector(`[data-cl="${k}"]`).value;return {id:cols[+d.dataset.col].id,n:q('n').replace(/\s+/g,' ').trim(),t:q('t'),ops:[...new Set(q('ops').split(';').map(s=>s.trim()).filter(Boolean))]};});};
     const tem=(L,u)=>L.some(x=>x.id===idUsuarioRdo(u));
     const j=janela('Configurar a programação',`<div class="rv-cfg rdo-cfg"><h4>Colunas da tabela</h4><p class="rv-dica">Nº, situação, serviço, obra, endereço, para quem, dia e quem programou já vêm. Aqui você inclui outras.</p><div class="rdo-cc-cols" data-os-cols>${htmlC()}</div><button type="button" class="fin-bt mini" data-cl-add><i class="fas fa-plus"></i> Mais uma coluna</button>
-      <h4>Quem programa e quem recebe</h4><p class="rv-dica">Só aparecem usuários internos com acesso ao Diário de obra. Quem recebe vê só as ordens dele; quem programa vê todas. A pessoa também precisa ter acesso à obra da ordem.</p>
-      <div class="rv-cfg-papeis rdo-cfg-acesso"><table data-sem-ordem><thead><tr><th>Usuário</th><th>Programa</th><th>Recebe</th></tr></thead><tbody>${us.map((u,i)=>{const adm=UI._ehAdmin(u.perfil);return `<tr><td><b>${fe(u.nome||'')}</b><small>${fe(adm?'Administrador':(u.perfil||''))}</small></td><td><input type="checkbox" data-os-p="${i}" ${adm?'checked disabled':tem(C.programa,u)?'checked':''} aria-label="Programa"></td><td><input type="checkbox" data-os-r="${i}" ${tem(C.recebe,u)?'checked':''} aria-label="Recebe"></td></tr>`;}).join('')}</tbody></table></div></div>`,
+      <h4>Quem programa e quem recebe</h4><p class="rv-dica">Aparecem os usuários (internos e externos) com acesso ao Diário de obra. Quem recebe vê só as ordens dele; quem programa vê todas. A pessoa também precisa ter acesso à obra da ordem.</p>
+      <div class="rv-cfg-papeis rdo-cfg-acesso"><table data-sem-ordem><thead><tr><th>Usuário</th><th>Programa</th><th>Recebe</th></tr></thead><tbody>${us.map((u,i)=>{const adm=UI._ehAdmin(u.perfil);return `<tr><td><b>${fe(u.nome||'')}</b><small>${fe(adm?'Administrador':String(u.tipoUsuario||'').toLowerCase()==='externo'?'Usuário externo':(u.perfil||''))}</small></td><td><input type="checkbox" data-os-p="${i}" ${adm?'checked disabled':tem(C.programa,u)?'checked':''} aria-label="Programa"></td><td><input type="checkbox" data-os-r="${i}" ${tem(C.recebe,u)?'checked':''} aria-label="Recebe"></td></tr>`;}).join('')}</tbody></table></div></div>`,
       [{html:'<i class="fas fa-floppy-disk"></i> Salvar a configuração',cls:'pri',acao:async()=>{ler();
         if(cols.some(c=>!c.n))throw new Error('Dê nome a todas as colunas (ou tire a que está sem nome).');
         if(new Set(cols.map(c=>cn(c.n))).size!==cols.length)throw new Error('Há duas colunas com o mesmo nome.');
@@ -14779,6 +14843,63 @@ const Eng=(function(){
       const x=ev.target.closest('[data-cl-x]');if(x){ler();cols.splice(+x.dataset.clX,1);cb.innerHTML=htmlC();}});
     j.addEventListener('change',ev=>{const t=ev.target.closest('[data-cl="t"]');if(t)t.parentElement.querySelector('[data-cl="ops"]').hidden=t.value!=='lista';});
     return j;}
+  /* LOCALIZAÇÃO DOS APARELHOS (02/12 — pedido do dono; celulares da empresa): só o Administrador vê e escolhe quem. Nada é escondido:
+     a pessoa confirma que está ciente e vê o ícone no alto. O sistema aberto manda o ponto (ao abrir e a cada 30 min); fechado, quem
+     manda é o app grátis Traccar Client, com o código da pessoa. Guardado cifrado no servidor (api/rastro.js). */
+  const LOC={pes:'',dia:'',d:null};
+  async function apiRastro(o){let r;try{r=await fetch('https://vixsul.vercel.app/api/rastro',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});}catch(e){throw new Error('O serviço de localização não respondeu.');}
+    const j=await r.json().catch(()=>null);if(!j||j.ok===false)throw new Error((j&&j.msg)||'O serviço de localização não respondeu direito.');return j;}
+  const horaLoc=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  const haLoc=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'agora':m<60?`há ${m} min`:m<1440?`há ${Math.round(m/60)} h`:new Date(t).toLocaleDateString('pt-BR')+' '+horaLoc(t);};
+  let _lfP=null;
+  const leaflet=()=>window.L&&window.L.map?Promise.resolve():(_lfP=_lfP||new Promise((ok,er)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';c.integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';c.crossOrigin='';document.head.appendChild(c);
+    const s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';s.crossOrigin='';s.onload=ok;s.onerror=()=>{_lfP=null;er(new Error('Não consegui abrir o mapa.'));};document.head.appendChild(s);}));
+  async function renderLoc(box){
+    if(!LOC.dia)LOC.dia=hojeRdo();
+    box.onchange=ev=>{const s=ev.target.closest('[data-loc-f]');if(!s)return;LOC[s.dataset.locF]=s.value;pintar();};
+    box.onclick=ev=>{const t=ev.target.closest('button[data-rd="aba"]');if(t){RD.aba=t.dataset.rdAba;return renderDiario();}
+      const b=ev.target.closest('[data-loc]');if(!b)return;if(b.dataset.loc==='config')return configLoc(carregar);if(b.dataset.loc==='atual')return carregar();if(b.dataset.loc==='pes'){LOC.pes=b.dataset.id;pintar();}};
+    box.innerHTML=`<div class="fin-wrap">${abasRdo()}${cab('Localização','Onde estão os celulares da empresa — só das pessoas que você escolheu e que confirmaram estar cientes.','<button type="button" class="fin-bt" data-loc="atual"><i class="fas fa-rotate"></i> Atualizar</button><button type="button" class="fin-bt pri" data-loc="config"><i class="fas fa-user-gear"></i> Escolher as pessoas</button>')}<div data-loc-c><div class="fin-card"><div class="fin-vazio">Carregando…</div></div></div></div>`;
+    const cx=box.querySelector('[data-loc-c]');
+    async function carregar(){try{LOC.d=await apiRastro({acao:'painel'});pintar();}catch(e){if(cx.isConnected)cx.innerHTML=`<div class="fin-card"><div class="fin-vazio t-err">${fe(e.message)}</div></div>`;}}
+    let vez=0;
+    async function pintar(){if(!cx.isConnected)return;const P=LOC.d.pessoas.filter(p=>p.on),meu=++vez;if(!P.length){cx.innerHTML='<div class="fin-card"><div class="fin-vazio">Ninguém escolhido ainda.<br><small>Clique em <b>Escolher as pessoas</b>.</small></div></div>';return;}
+      if(LOC.pes&&!P.some(p=>p.id===LOC.pes))LOC.pes='';
+      cx.innerHTML=`<div class="fin-filtros"><select class="filter-select" data-loc-f="pes"><option value="">Todos — última posição</option>${P.map(p=>`<option value="${fe(p.id)}" ${LOC.pes===p.id?'selected':''}>${fe(p.nome)} — caminho do dia</option>`).join('')}</select>${LOC.pes?`<input type="date" class="filter-select" data-loc-f="dia" value="${LOC.dia}" max="${hojeRdo()}">`:''}</div>
+        <div class="loc-grade"><div class="loc-mapa" data-loc-mapa></div><div class="fin-card loc-lista" data-loc-l>${P.map(p=>`<button type="button" data-loc="pes" data-id="${fe(p.id)}"><b>${fe(p.nome)}</b><small class="${p.ciente?'':'t-err'}">${!p.ciente?'ainda não confirmou que está ciente':p.ult?`${haLoc(p.ult[0])} · ${p.ult[4]==='a'?'celular (Traccar)':'sistema aberto'}`:'nenhum ponto ainda'}</small></button>`).join('')}</div></div>`;
+      try{await leaflet();let pts=[];if(LOC.pes){pts=(await apiRastro({acao:'ver',uidn:LOC.pes,dia:LOC.dia})).p;}if(meu!==vez||!cx.isConnected)return;
+        const L=window.L,el=cx.querySelector('[data-loc-mapa]'),m=L.map(el).setView([-14.86,-40.84],7);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
+        const marca=(q,txt,cor,r)=>L.circleMarker([q[1],q[2]],{radius:r,color:'#fff',weight:2,fillColor:cor,fillOpacity:1}).addTo(m).bindPopup(txt);
+        if(LOC.pes){cx.querySelector('[data-loc-l]').innerHTML=pts.length?`<b class="loc-n">${pts.length} pontos</b>`+pts.slice().reverse().map(q=>`<a href="https://www.google.com/maps?q=${q[1]},${q[2]}" target="_blank" rel="noopener"><b>${horaLoc(q[0])}</b><small>${q[3]!=null?`±${q[3]} m · `:''}${q[4]==='a'?'Traccar':'sistema'}</small></a>`).join(''):'<div class="fin-vazio">Nenhum ponto neste dia.</div>';
+          if(pts.length){L.polyline(pts.map(q=>[q[1],q[2]]),{color:'#1652D8',weight:4,opacity:.75}).addTo(m);pts.forEach((q,i)=>marca(q,horaLoc(q[0]),i===pts.length-1?'#D92D20':i?'#1652D8':'#079455',i&&i<pts.length-1?5:9));m.fitBounds(pts.map(q=>[q[1],q[2]]),{padding:[30,30],maxZoom:16});}}
+        else{const U=P.filter(p=>p.ult);U.forEach(p=>marca(p.ult,`<b>${fe(p.nome)}</b><br>${fe(haLoc(p.ult[0]))}`,'#D92D20',9));if(U.length)m.fitBounds(U.map(p=>[p.ult[1],p.ult[2]]),{padding:[40,40],maxZoom:15});}
+      }catch(e){if(cx.isConnected)toast(e.message||String(e),'error');}}
+    await carregar();
+    const tm=setInterval(()=>{if(!cx.isConnected)return clearInterval(tm);if(document.visibilityState==='visible'&&!document.getElementById('fin-ov')?.classList.contains('open')&&!LOC.pes)carregar();},120000);
+  }
+  async function configLoc(depois){
+    let d;try{d=LOC.d||await apiRastro({acao:'painel'});}catch(e){return toast(e.message,'error');}
+    const SEM=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],URLT='https://vixsul.vercel.app/api/rastro';
+    const j=janela('Escolher as pessoas',`<div class="rv-cfg rdo-cfg"><p class="rv-dica">A pessoa marcada vê um aviso ao entrar no sistema e confirma que está ciente — só depois a localização é guardada. Os pontos saem sozinhos depois de ${d.guarda} dias.</p>
+      <div class="rv-cfg-papeis rdo-cfg-acesso"><table data-sem-ordem><thead><tr><th>Usuário</th><th>Acompanhar</th><th>Código do celular</th></tr></thead><tbody>${d.pessoas.map(p=>`<tr><td><b>${fe(p.nome)}</b><small>${p.externo?'externo':''}${p.on?(p.ciente?' ciente desde '+new Date(p.ciente).toLocaleDateString('pt-BR'):' falta confirmar'):''}</small></td><td><input type="checkbox" data-loc-id="${fe(p.id)}" ${p.on?'checked':''}></td><td>${p.codigo?`<button type="button" class="fin-bt mini" data-loc-cp="${fe(p.codigo)}" title="Copiar">${fe(p.codigo)} <i class="fas fa-copy"></i></button>`:'<small>salve para gerar</small>'}</td></tr>`).join('')}</tbody></table></div>
+      <h4>Horário</h4><p class="rv-dica">Fora dele, nada é guardado. O mais seguro é deixar só o horário de trabalho.</p><div class="fin-linha"><div class="fin-fld"><label>Das</label><input type="time" data-loc-ini value="${fe(d.ini)}"></div><div class="fin-fld"><label>Até</label><input type="time" data-loc-fim value="${fe(d.fim)}"></div></div>
+      <div class="rdo-chk-ops" style="margin-top:8px">${SEM.map((s,i)=>`<label class="rdo-chk-op"><input type="checkbox" data-loc-d="${i}" ${d.dias.includes(i)?'checked':''}><span>${s}</span></label>`).join('')}</div>
+      <h4>Para funcionar com o sistema fechado</h4><p class="rv-dica">No celular da pessoa: 1) instale o app grátis <b>Traccar Client</b> (Play Store ou App Store); 2) em <b>Identificador do dispositivo</b>, ponha o código dela; 3) em <b>URL do servidor</b>, ponha <button type="button" class="fin-bt mini" data-loc-cp="${URLT}">${URLT} <i class="fas fa-copy"></i></button>; 4) no <b>Intervalo</b>, ponha 300 (5 minutos); 5) ligue o rastreamento, permita a localização <b>o tempo todo</b> e tire o app da economia de bateria.</p></div>`,
+      [{html:'<i class="fas fa-floppy-disk"></i> Salvar',cls:'pri',acao:async jj=>{await apiRastro({acao:'salvar',ids:[...jj.querySelectorAll('[data-loc-id]:checked')].map(x=>x.dataset.locId),ini:jj.querySelector('[data-loc-ini]').value,fim:jj.querySelector('[data-loc-fim]').value,dias:[...jj.querySelectorAll('[data-loc-d]:checked')].map(x=>+x.dataset.locD)});LOC.d=null;toast('Salvo.','success');if(depois)setTimeout(depois,50);}}],760);
+    j.addEventListener('click',ev=>{const b=ev.target.closest('[data-loc-cp]');if(b)navigator.clipboard.writeText(b.dataset.locCp).then(()=>toast('Copiado.','success'),()=>toast('Não consegui copiar.','error'));});
+  }
+  // no aparelho de quem é acompanhado: o aviso, o ícone e o ponto (ao abrir e a cada 30 min com o sistema aberto)
+  (function(){let quem='',est=null,ult=0,pedindo=false;
+    const icone=()=>{document.querySelectorAll('.vx-loc-ic').forEach(x=>x.remove());const s=document.getElementById('vx-sino');if(est&&est.acompanha&&est.ciente&&s){const i=document.createElement('span');i.className='vx-loc-ic';i.title=`A localização deste aparelho da empresa é registrada (das ${est.ini} às ${est.fim})`;i.innerHTML='<i class="fas fa-location-dot"></i>';s.before(i);}};
+    const mandar=async()=>{if(!est||!est.acompanha||!est.ciente||pedindo)return;pedindo=true;ult=Date.now();try{const g=await GS.gps.agora(15000);if(g)await apiRastro({acao:'ponto',lat:g.lat,lng:g.lng,prec:g.prec});}catch(e){}pedindo=false;};
+    const avisar=()=>{if(document.querySelector('.vx-loc-av'))return;const d=document.createElement('div');d.className='pm-pop vx-loc-av';d.innerHTML=`<div class="pm-pop-box" style="max-width:460px"><div style="padding:22px"><b style="font:800 17px Manrope,Inter,sans-serif;display:block;margin-bottom:8px"><i class="fas fa-location-dot"></i> Localização do aparelho da empresa</b><p style="margin:0 0 16px;font-size:14px;line-height:1.55">A Vixsul vai registrar a localização deste aparelho ao abrir o sistema, a cada 30 minutos e, com o app Traccar Client instalado, durante o dia (das <b>${fe(est.ini)}</b> às <b>${fe(est.fim)}</b>). Só o Administrador vê. Um ícone de localização fica no alto da tela.</p><button type="button" class="gf-bt pri" data-loc-ok style="width:100%;justify-content:center">Estou ciente</button></div></div>`;
+      document.body.appendChild(d);d.querySelector('[data-loc-ok]').onclick=async()=>{try{await apiRastro({acao:'ciente'});est.ciente=new Date().toISOString();d.remove();icone();mandar();}catch(e){toast(e.message,'error');}};};
+    const ver=async()=>{const s=Auth._session,u=s?String(s.uid||s.cpf||s.email||''):'';if(!u){quem='';est=null;icone();document.querySelectorAll('.vx-loc-av').forEach(x=>x.remove());return;}
+      if(u!==quem){quem=u;est=null;try{const e=await apiRastro({acao:'meu'});if(quem!==u)return;est=e;icone();if(est.acompanha&&!est.ciente)avisar();else mandar();}catch(e){}return;}
+      if(est&&est.acompanha&&est.ciente&&!document.querySelector('.vx-loc-ic'))icone();
+      if(Date.now()-ult>1800000)mandar();};
+    setInterval(ver,20000);setTimeout(ver,6000);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-ult>120000)mandar();});})();
   function renderDiario(){
     const box=document.getElementById('eng-diario');if(!box)return;
     // (Materiais e Combustível deixaram de ser abas em 24/11: ficam dentro de cada dia)
@@ -14786,6 +14907,7 @@ const Eng=(function(){
     // a aba aberta pode estar bloqueada nas Permissões (subtelas do Diário): abre a primeira liberada
     if(RD.aba!=='pend'&&!podeAbaRdo(RD.aba||'dias')){const lib=['dias','prog','fisc'].find(a=>a==='prog'?usaOs():podeAbaRdo(a));if(lib)RD.aba=lib;}
     if(RD.aba==='pend'){if(!podePendRdo())RD.aba='dias';else return renderPendRdo(box);}
+    if(RD.aba==='loc'){if(ehAdmRdo())return renderLoc(box);RD.aba='dias';}
     if(RD.aba==='prog'){if(usaOs())return renderOs(box);RD.aba='dias';}
     if(RD.aba==='fisc'&&GS.reprov){
       box.innerHTML=`<div class="fin-wrap">${abasRdo()}<div data-reprov></div></div>`;
@@ -14797,10 +14919,8 @@ const Eng=(function(){
     const mais=todos.map(r=>String(r.data||'').slice(0,7)).concat(matRegs().map(r=>String(r.data).slice(0,7))).filter(Boolean).sort()[0],nAntes=mais?Math.max(12,(+kHoje.slice(0,4)-+mais.slice(0,4))*12+(+kHoje.slice(5)-+mais.slice(5))):12;
     const autorDe=r=>r.responsavel||r.criado_por||'',autores=[...new Set(todos.map(autorDe).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     const noFiltro=(ob,d)=>(!RD.obra||ob===RD.obra)&&(!RD.mes||RD.mes==='__todos'||String(d||'').startsWith(RD.mes));
-    // diário criado às 6h e ainda em branco: um só por obra e dia (se dois navegadores criaram ao mesmo tempo)
-    const vistoAuto=new Set();
-    const reais=todos.filter(r=>noFiltro(r.titulo_obra,r.data)&&(!RD.autor||autorDe(r)===RD.autor))
-      .filter(r=>{if(preenchidoRdo(r))return true;const k=r.titulo_obra+'|'+r.data;if(vistoAuto.has(k))return false;vistoAuto.add(k);return !todos.some(x=>x!==r&&preenchidoRdo(x)&&x.titulo_obra===r.titulo_obra&&x.data===r.data&&x.auto==='sim');});
+    // um item por obra e dia (os registros de cada usuário juntos)
+    const reais=diasRdo(todos.filter(r=>noFiltro(r.titulo_obra,r.data))).filter(m=>!RD.autor||m._dia.some(r=>preenchidoRdo(r)&&autorDe(r)===RD.autor));
     // os dias SEM registro do diário, mas com insumos ou combustível lançados (ex.: a planilha de materiais): entram na lista
     const temReg=new Set(todos.map(r=>r.titulo_obra+'|'+String(r.data))),virt=new Map();
     if(!RD.autor)matRegs().concat(abastecimentos('')).forEach(p=>{const d=String(p.data||'').slice(0,10),ob=p.titulo_obra;if(!ob||!d||!noFiltro(ob,d))return;const k=ob+'|'+d;
@@ -14828,11 +14948,11 @@ const Eng=(function(){
         <div class="eng-dia-txt rdo-corpo rdo-resumo"><div class="rdo-res-info">${linhasLigRdo(r)}</div>${fl?`<div class="rdo-res-fotos">${fl}</div>`:''}
           <div class="rdo-res-pe"><small></small><button type="button" class="rdo-ver-tudo" data-rd="ver" data-i="${i}">Ver tudo <i class="fas fa-chevron-right"></i></button></div></div></article>`;};
     // o dia do diário — como no Diário de produção: folhinha com a data, situação (aberto · fecha às 19h / fechado) e os botões
-    const cardRdo=(r,i)=>{const d=dt(r.data),fech=rdoFechado(r),f=r.fechado||{},hj=r.data===hojeRdo(),meu=meuRdo(r),vazio=!preenchidoRdo(r),temFoto=fotosParaBaixar(r).length,lig=!fech&&!meu&&ligadoRdo();
+    const cardRdo=(r,i)=>{const d=dt(r.data),fech=rdoFechado(r),f=r.fechado||{},hj=r.data===hojeRdo(),vazio=!preenchidoRdo(r),temFoto=fotosParaBaixar(r).length;
       // o que ficou faltando: pendências do Administrador (adm) e o que ainda dá tempo hoje (voce)
       const P=vazio?{adm:[],voce:[]}:pendRdo(r),nAdm=P.adm.length,inc=!!(nAdm||P.voce.length);
       const st=vazio?(fech?`<span class="pm-st-dia fe rdo-nao"><i class="fas fa-circle-xmark"></i> Não preenchido · ${fechadoManual(r)?`fechado por ${fe(f.por||'')}`:'fechado às 19h'}</span>`
-          :reabertoRdo(r)?`<span class="pm-st-dia ab rdo-auto"><i class="fas fa-lock-open"></i> Não preenchido · reaberto até ${hmAte(new Date(r.aberto_ate))}</span>`:'<span class="pm-st-dia ab rdo-auto"><i class="fas fa-clock"></i> Criado às 6h · a preencher (fecha às 19h)</span>')
+          :reabertoRdo(r)?`<span class="pm-st-dia ab rdo-auto"><i class="fas fa-lock-open"></i> Não preenchido · reaberto até ${hmAte(new Date(r.aberto_ate))}</span>`:'<span class="pm-st-dia ab rdo-auto"><i class="fas fa-clock"></i> A preencher (fecha às 19h)</span>')
         :fech&&nAdm?`<span class="pm-st-dia fe rdo-nao"><i class="fas fa-triangle-exclamation"></i> Fechado com ${nAdm} pendência${nAdm>1?'s':''}${fechadoManual(r)?'':' · às 19h'}</span>`
         :fech?`<span class="pm-st-dia fe"><i class="fas fa-lock"></i> ${fechadoManual(r)?`Fechado por ${fe(f.por||'')}${f.em?' · '+fe(brDe(dt(String(f.em).slice(0,10))).slice(0,5))+' '+fe(String(f.em).slice(11,16)):''}`:'Fechado às 19h (automático)'}</span>`
         :nAdm?`<span class="pm-st-dia ab rdo-pend-st"><i class="fas fa-list-check"></i> ${nAdm} pendência${nAdm>1?'s':''} · ${podePendRdo()?'na aba Pendências':'o Administrador resolve'}${reabertoRdo(r)?` · reaberto até ${hmAte(new Date(r.aberto_ate))}`:hj?' · fecha às 19h':''}</span>`
@@ -14840,26 +14960,22 @@ const Eng=(function(){
         :`<span class="pm-st-dia ab"><i class="fas fa-lock-open"></i> Aberto${reabertoRdo(r)?` · reaberto até ${hmAte(new Date(r.aberto_ate))}`:hj?' · fecha às 19h':''}</span>`;
       const cOc=campoDe('ocorrencias'),acao=cOc&&temCampo(r,cOc)&&Eng.novaAcao&&(!UI._allowedViews||UI._allowedViews.includes('acoes'))?`<button type="button" class="fin-bt mini" data-rd="acao" data-i="${i}" title="Transformar a ocorrência numa ação do plano, com responsável e prazo">→ Ação</button>`:'';
       const baixar=temFoto?`<button type="button" class="fin-bt mini" data-rd="baixar" data-i="${i}" title="Baixar as fotos deste dia (as do horímetro e as do dia)"><i class="fas fa-download"></i> Baixar fotos</button>`:'';
-      // quem não registrou o dia, mas acessa os insumos ou o combustível: lança só essas partes
-      const btLig=lig?`<button type="button" class="fin-bt mini${vazio?'':' pri'}" data-rd="lig" data-i="${i}" title="Lançar os insumos e o combustível deste dia (o diário é de quem registrou)"><i class="fas fa-gas-pump"></i> ${rotLigRdo()}</button>`:'';
-      // (o "Ver" do alto saiu — fazia o mesmo que o "Ver tudo" do pé do cartão)
-      const bts=vazio?(fech?`${ehAdmRdo()?`<button type="button" class="fin-bt mini" data-rd="reabrir" data-i="${i}"><i class="fas fa-lock-open"></i> Reabrir</button><button type="button" class="fin-bt mini" data-rd="excluir" data-i="${i}" title="Excluir este dia em branco"><i class="fas fa-trash"></i></button>`:''}`
-          :`${ehAdmRdo()?`<button type="button" class="fin-bt mini" data-rd="excluir" data-i="${i}" title="Excluir este dia em branco"><i class="fas fa-trash"></i></button><button type="button" class="fin-bt mini" data-rd="fechar" data-i="${i}" title="Fechar o dia agora (em branco), sem esperar o fechamento automático"><i class="fas fa-lock"></i> Fechar o dia</button>`:''}<button type="button" class="fin-bt mini pri" data-rd="editar" data-i="${i}"><i class="fas fa-pen"></i> Preencher</button>`)
-        :fech?`${acao}${baixar}<button type="button" class="fin-bt mini" data-rd="pdfdia" data-i="${i}"><i class="fas fa-file-pdf"></i> PDF</button>${ehAdmRdo()?`<button type="button" class="fin-bt mini" data-rd="reabrir" data-i="${i}"><i class="fas fa-lock-open"></i> Reabrir</button>`:''}`
-        :`${acao}${podeFotoRdo()?`<button type="button" class="fin-bt mini" data-rd="fotos" data-i="${i}" title="Incluir fotos deste dia (vão também para a galeria da obra)"><i class="fas fa-camera"></i> Fotos</button>`:''}${baixar}<button type="button" class="fin-bt mini" data-rd="pdfdia" data-i="${i}"><i class="fas fa-file-pdf"></i> PDF</button>${meu?`${r.auto!=='sim'||ehAdmRdo()?`<button type="button" class="fin-bt mini" data-rd="excluir" data-i="${i}" title="Excluir este registro"><i class="fas fa-trash"></i></button>`:''}<button type="button" class="fin-bt mini" data-rd="fechar" data-i="${i}"${inc?' title="Ainda falta alguma coisa — fechando assim, fica para o Administrador resolver"':''}><i class="fas fa-lock"></i> Fechar o dia</button><button type="button" class="fin-bt mini pri" data-rd="editar" data-i="${i}">${inc?'<i class="fas fa-pen"></i> Continuar':'<i class="fas fa-pen"></i> Alterar'}</button>`:btLig}`;
+      const regs=regsDia(r.titulo_obra,r.data),F=regs.filter(preenchidoRdo),meuReg=meuRegRdo(r.titulo_obra,r.data),falt=fech?[]:faltamRdo(r),podeP=!fech&&(meuReg||podePreencherRdo());
+      const quem=`<div class="rdo-quem">${F.map(x=>`<button type="button" class="rdo-q ok" data-rd="parte" data-rid="${fe(x.rowid)}" data-i="${i}" title="Ver o que ${fe(autorRdo(x))} preencheu"><i class="fas fa-circle-check"></i> ${fe(autorRdo(x)||'Registro')}</button>`).join('')}${falt.map(u=>`<span class="rdo-q" title="Ainda não preencheu"><i class="far fa-circle"></i> ${fe(u.nome)}</span>`).join('')}</div>`;
+      const bts=`${acao}${!fech&&podeClimaRdo()?`<button type="button" class="fin-bt mini" data-rd="clima" data-i="${i}"><i class="fas fa-cloud-sun"></i> ${r.clima_manha&&r.clima_tarde?'Tempo':'Informar o tempo'}</button>`:''}${!fech&&!vazio&&podeFotoRdo()?`<button type="button" class="fin-bt mini" data-rd="fotos" data-i="${i}" title="Incluir fotos deste dia (vão também para a galeria da obra)"><i class="fas fa-camera"></i> Fotos</button>`:''}${baixar}${vazio?'':`<button type="button" class="fin-bt mini" data-rd="pdfdia" data-i="${i}"><i class="fas fa-file-pdf"></i> PDF</button>`}${ehAdmRdo()?(fech?`<button type="button" class="fin-bt mini" data-rd="reabrir" data-i="${i}"><i class="fas fa-lock-open"></i> Reabrir</button>`:`<button type="button" class="fin-bt mini" data-rd="fechar" data-i="${i}" title="Fechar o dia para todos"><i class="fas fa-lock"></i> Fechar o dia</button>`):''}${ehAdmRdo()&&vazio?`<button type="button" class="fin-bt mini" data-rd="excluir" data-i="${i}" title="Excluir este dia em branco"><i class="fas fa-trash"></i></button>`:''}${podeP?`<button type="button" class="fin-bt mini pri" data-rd="editar" data-i="${i}"><i class="fas fa-pen"></i> ${meuReg?'Alterar o meu':'Preencher o meu'}</button>`:!fech&&ligadoRdo()?`<button type="button" class="fin-bt mini pri" data-rd="lig" data-i="${i}" title="Lançar os insumos e o combustível deste dia"><i class="fas fa-gas-pump"></i> ${rotLigRdo()}</button>`:''}`;
       // RESUMO (o dono pediu): o 1º texto em até 3 linhas, uma linha de cada informação (os outros campos, insumos e
       // combustível), as fotos do horímetro e até 4 fotos do dia (com o "+N" das outras) — o dia inteiro em "Ver tudo"
       const cs=camposParaVer(r),cTxt=cs.find(c=>c.tipo==='area'&&String(r[c.k]||'').trim()),outros=cs.filter(c=>c!==cTxt&&txtCampo(r,c));
       const temLig=!!(matDoDia(r.titulo_obra,r.data)||abDoDia(r.titulo_obra,r.data).length),fl=fotosLinha(r,i);
       const info=`${r.efetivo_desc?`<span><b>Equipe:</b> ${fe(r.efetivo_desc)}${(jsonDe(r.equipe_nomes)||[]).length?` — ${fe((jsonDe(r.equipe_nomes)||[]).map(x=>x.nome).join(', '))}`:''}</span>`:''}${txtEquipRdo(r)?`<span><b>Máquinas e equipamentos:</b> ${fe(txtEquipRdo(r))}</span>`:''}${outros.map(c=>`<span><b>${fe(c.nome)}:</b> ${fe(txtCampo(r,c).replace(/\n/g,' | '))}</span>`).join('')}${linhasLigRdo(r)}`;
-      const corpo=`${nAdm?`<small class="rdo-falta"><i class="fas fa-list-check"></i><span class="rdo-cl"><b>Pendências${podePendRdo()?'':' (o Administrador resolve)'}:</b> ${fe(P.adm.map(p=>p.txt).join(' · '))}</span></small>`:''}${P.voce.length?`<small class="rdo-falta rdo-falta-voce"><i class="fas fa-clock"></i><span class="rdo-cl"><b>Ainda hoje:</b> ${fe(P.voce.map(p=>p.txt).join(' · '))}</span></small>`:''}${cTxt?`<p class="rdo-res-txt" title="${fe(r[cTxt.k])}">${fe(String(r[cTxt.k]).replace(/\n\s*\n+/g,'\n').trim())}</p>`:''}${info?`<div class="rdo-res-info">${info}</div>`:''}${fl?`<div class="rdo-res-fotos">${fl}</div>`:''}${vazio&&!temLig&&!fl?'':`<div class="rdo-res-pe"><small>${fe(r.responsavel&&!vazio?'Registrado por '+r.responsavel:'')}</small><button type="button" class="rdo-ver-tudo" data-rd="ver" data-i="${i}">Ver tudo <i class="fas fa-chevron-right"></i></button></div>`}`;
+      const corpo=`${nAdm?`<small class="rdo-falta"><i class="fas fa-list-check"></i><span class="rdo-cl"><b>Pendências${podePendRdo()?'':' (o Administrador resolve)'}:</b> ${fe(P.adm.map(p=>p.txt).join(' · '))}</span></small>`:''}${P.voce.length?`<small class="rdo-falta rdo-falta-voce"><i class="fas fa-clock"></i><span class="rdo-cl"><b>Ainda hoje:</b> ${fe(P.voce.map(p=>p.txt).join(' · '))}</span></small>`:''}${cTxt?`<p class="rdo-res-txt" title="${fe(r[cTxt.k])}">${fe(String(r[cTxt.k]).replace(/\n\s*\n+/g,'\n').trim())}</p>`:''}${info?`<div class="rdo-res-info">${info}</div>`:''}${fl?`<div class="rdo-res-fotos">${fl}</div>`:''}${vazio&&!temLig&&!fl?'':`<div class="rdo-res-pe"><small>${fe(r.responsavel&&!vazio?'Preenchido por '+r.responsavel:'')}</small><button type="button" class="rdo-ver-tudo" data-rd="ver" data-i="${i}">Ver tudo <i class="fas fa-chevron-right"></i></button></div>`}`;
       return `<article class="pm-dia2 rdo-dia2${fech?' fech':''}"><div class="pm-dia2-cab">
           <div class="pm-cal${fech?' fech':''}"><span class="m">${d?fe(MESES_RDO[d.getMonth()].slice(0,3).toUpperCase()):''}</span><span class="d">${d?d.getDate():'—'}</span><span class="s">${d?fe(DIAS_SEM[d.getDay()].slice(0,3).toLowerCase()):''}</span></div>
           <div class="pm-dia2-meta"><div class="pm-dia2-tit"><b>${tituloDia(d)}</b>${st}</div>
             ${obraLinha(r)}
             <div class="rdo-pills">${r.clima_manha||r.clima_tarde?`<span class="eng-pill ${choveu(r)?'azul':''}"><i class="fas ${choveu(r)?'fa-cloud-rain':'fa-sun'}"></i> manhã: ${fe(r.clima_manha||'—')} · tarde: ${fe(r.clima_tarde||'—')}</span>`:''}${r.condicao?`<span class="eng-pill ${tomCond(r.condicao)}">${fe(r.condicao)}</span>`:''}${r.efetivo_total?`<span class="eng-pill"><i class="fas fa-people-group"></i> ${fe(r.efetivo_total)} pessoas</span>`:''}${temMaqRdo(r)?`<span class="eng-pill"><i class="fas fa-tractor"></i> ${fe(MAQ_FIXA)}</span>`:''}${ligadosRdo(r)}</div></div>
           <div class="pm-dia2-bt rdo-bts">${bts}</div></div>
-          ${corpo?`<div class="eng-dia-txt rdo-corpo rdo-resumo">${corpo}</div>`:''}</article>`;};
+          <div class="eng-dia-txt rdo-corpo rdo-resumo">${quem}${!vazio&&(fech||F.length>1)?'<b class="rdo-res-tit">Resumo do dia</b>':''}${corpo}</div></article>`;};
     box.innerHTML=`<div class="fin-wrap">${abasRdo()}
       ${cab('Diário de obra','O registro de cada dia de obra — tempo, equipe, máquinas, serviços, ocorrências, fotos, insumos e combustível, tudo dentro do dia. É a prova que sustenta pedido de aditivo de prazo (dias de chuva) e a defesa em qualquer questionamento da fiscalização. Os dias <b>aparecem sozinhos às 6h</b> nas obras do Diário automático; <b>cada dia fecha às 19h</b> (ou antes, em <b>Fechar o dia</b>) e só o Administrador reabre.',`${GS.selMes(RD.mes==='__todos'?'':RD.mes,'data-rd="mes"',nAntes,0).replace('</select>',`<option value="__todos" ${RD.mes==='__todos'?'selected':''}>Todos os meses</option></select>`)}${ehAdmRdo()?`<button type="button" class="fin-bt" data-rd="config" title="Os campos do dia, as funções do efetivo e quem acessa cada parte do dia"><i class="fas fa-sliders"></i> Configurar o diário</button><button type="button" class="fin-bt" data-rd="auto" title="Escolher as obras em que o diário do dia é criado sozinho às 6h"><i class="fas fa-clock"></i> Diário automático${nAuto?` (${nAuto})`:''}</button>`:''}${parteRdo('materiais')?'<button type="button" class="fin-bt" data-rd="importar" title="Lançar a planilha de materiais (cada aba um dia) nos dias do diário"><i class="fas fa-file-import"></i> Importar planilha</button>':''}${parteRdo('combustivel')?'<button type="button" class="fin-bt" data-rd="res-comb" title="Litros e valores do combustível de uma data até outra"><i class="fas fa-gas-pump"></i> Combustível por período</button>':''}<button type="button" class="fin-bt" data-rd="baixar-todas" title="Baixar as fotos dos dias que estão na lista (num arquivo .zip)"><i class="fas fa-download"></i> Baixar fotos</button><button type="button" class="fin-bt" data-rd="pdf">Exportar PDF</button>`)}
       <div class="fin-filtros"><select class="filter-select" data-rd="obra"><option value="">Todas as obras</option>${obrasNomes().map(o=>`<option ${RD.obra===o?'selected':''}>${fe(o)}</option>`).join('')}</select>
@@ -14882,7 +14998,7 @@ const Eng=(function(){
       if(a==='exp-comb')return exportarCombRdo();
       if(a==='res-comb')return resumoCombRdo();
       // só os insumos e o combustível do dia (o dia de outra pessoa, ou o dia sem registro do diário)
-      if(a==='lig'&&r){if(r._virtual)return abrirLigRdo(r.titulo_obra,r.data);return formulario(cfgFormRdo(r,{soLig:true}),r);}
+      if(a==='lig'&&r){if(r._virtual)return abrirLigRdo(r.titulo_obra,r.data);const x=regsDia(r.titulo_obra,r.data)[0];return formulario(cfgFormRdo(x,{soLig:true}),x);}
       if(a==='foto'&&r)Eng.verFoto(App._rdoFotos[+b.dataset.i]||Eng.fotosDoDia(r.titulo_obra,r.data),+b.dataset.f);
       else if(a==='hfoto'&&r)verFotosHor(App._rdoHF[+b.dataset.i]||[],+b.dataset.f);
       else if(a==='fotos'&&r)Eng.enviarFotos(r.titulo_obra,r.data);
@@ -14893,8 +15009,10 @@ const Eng=(function(){
         const tit=`Diário ${RD.obra||'todas as obras'} ${RD.mes&&RD.mes!=='__todos'?RD.mes:'todos os meses'}`;
         if(its.length>60)return confirmar('Baixar as fotos',`São <b>${its.length} fotos</b> dos dias desta lista — pode levar alguns minutos para preparar o arquivo .zip.`,'Baixar',async()=>{setTimeout(()=>baixarFotos(its,tit),50);});
         baixarFotos(its,tit);}
-      else if(a==='editar'&&r){if(rdoFechado(r))return verRdo(r);if(!meuRdo(r)){if(ligadoRdo())return formulario(cfgFormRdo(r,{soLig:true}),r);return toast('Só quem registrou pode alterar este registro.','error');}formulario(cfgFormRdo(r),r);}
-      else if(a==='excluir'&&r&&meuRdo(r)){if(rdoFechado(r)&&!(ehAdmRdo()&&!preenchidoRdo(r)))return toast('Dia fechado não pode ser excluído — só o Administrador reabre.','error');apagar(CFG_RDO,r,`${r.titulo_obra} — ${brDe(dt(r.data))}`);}
+      else if(a==='editar'&&r)abrirMeuRdo(r.titulo_obra,r.data);
+      else if(a==='clima'&&r)climaRdo(r.titulo_obra,r.data);
+      else if(a==='parte'&&r){const x=(D().diario_obra||[]).find(y=>String(y.rowid)===b.dataset.rid);if(x)verRdo(x);}
+      else if(a==='excluir'&&r&&ehAdmRdo()&&!preenchidoRdo(r))confirmar('Excluir este dia em branco?',`<b>${fe(r.titulo_obra)} — ${brDe(dt(r.data))}</b> vai para a Lixeira — dá para restaurar em até 15 dias.`,'Sim, excluir',async()=>{await executar(async()=>{for(const x of regsDia(r.titulo_obra,r.data))await excluir('Diário de obra',x.rowid);});toast('Excluído.','success');});
       else if(a==='fechar'&&r)fecharDiaRdo(r);
       else if(a==='reabrir'&&r)reabrirDiaRdo(r);
       else if(a==='ver'&&r)verRdo(r);
@@ -15441,7 +15559,7 @@ const Eng=(function(){
     box.oninput=ev=>{const s=ev.target.closest('[data-rad-busca]');if(!s)return;RAD.busca=s.value;clearTimeout(App._radT);App._radT=setTimeout(()=>{renderLicitacoes();const n=document.querySelector('#eng-licitacoes [data-rad-busca]');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}},350);};
   }
   return {D,U,nomeObra,statusObra,obrasNomes,n2,numBR,cab,kpi,formulario,apagar,campoHtml,renderPessoal,renderLicitacoes,radBuscar,radFiltrar,pessoalVenc,funcionarios,docsValendo,sitDocP,escolherEquipe,
-    renderFornecedores,renderDocumentos,renderDiario,datalistFornecedores,situacaoDoc,compradoPorFornecedor,choveu,DIAS_SEM,_RD:RD,_DC:DC};
+    renderFornecedores,renderDocumentos,renderDiario,datalistFornecedores,situacaoDoc,compradoPorFornecedor,choveu,diasRdo:L=>diasRdo(L).filter(preenchidoRdo),DIAS_SEM,_RD:RD,_DC:DC};
 })();
 </script>
 <script>
@@ -15918,7 +16036,7 @@ const Eng=(function(){
     }},
     'eng-diario':{titulo:'Diário de Obra — Resumo',anoMes:true,gerar(obraSel,ano,mes){
       const ok=r=>{const d=dt(r.data);return d&&(!ano||String(d.getFullYear())===String(ano))&&(!mes||String(d.getMonth()+1)===String(mes));};
-      const regs=(D().diario_obra||[]).filter(r=>ok(r)&&(!obraSel||r.titulo_obra===obraSel)).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+      const regs=Eng.diasRdo((D().diario_obra||[]).filter(r=>ok(r)&&(!obraSel||r.titulo_obra===obraSel))).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
       const imp=regs.filter(r=>r.condicao==='Impraticável').length,ch=regs.filter(Eng.choveu).length,efs=regs.map(r=>numBR(r.efetivo_total)).filter(n=>n>0);
       const kpis=[['Dias registrados',String(regs.length),obraSel?'nesta obra':'somando as obras',''],['Dias impraticáveis',String(imp),'base para pedir aditivo de prazo',imp?'vermelho':'verde'],['Dias com chuva',String(ch),'manhã ou tarde',ch?'laranja':'verde'],['Efetivo médio',efs.length?(efs.reduce((a,b)=>a+b,0)/efs.length).toLocaleString('pt-BR',{maximumFractionDigits:1}):'—','pessoas por dia','']];
       if(obraSel)return {kpis,cols:[C('Data'),C('Tempo (manhã / tarde)'),C('Condição'),C('Efetivo',1),C('Serviços executados'),C('Ocorrências')],
@@ -28096,7 +28214,7 @@ textarea[data-rv-cola]{width:100%;font-family:inherit;}
    versão nova em cada aba, para nunca ficar recarregando sem parar.
    A CADA PUBLICAÇÃO: trocar a VERSÃO abaixo e a do versao.json (na raiz e em public/) — as duas iguais. */
 (function(){
-  const VERSAO='2026-12-02a';window.VX_VERSAO=VERSAO;
+  const VERSAO='2026-12-02b';window.VX_VERSAO=VERSAO;
   let ultima=0,pendente=null;
   const ocupado=()=>!!(App&&App.state&&App.state._busy)||!!document.querySelector('#fin-ov.open,.modal-overlay.open,.pm-pop,.vx-perg-ov,.confirm-overlay.open');
   async function tentar(){
@@ -28833,6 +28951,8 @@ button.vx-baixar:hover,.rdo-lb-cab button[data-lb-baixar]:hover{background:#1652
 .rdo-cfg-fns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;}
 .rdo-cfg-fn{display:inline-flex;align-items:center;gap:6px;background:#EEF4FF;color:#1652D8;border-radius:99px;padding:4px 6px 4px 12px;font:700 12.5px Inter,sans-serif;} .rdo-cfg-fn button{border:0;background:#fff;color:#B42318;border-radius:99px;width:20px;height:20px;cursor:pointer;font:800 13px Inter,sans-serif;line-height:1;padding:0;}
 .rdo-cfg-fn-in{height:32px;border:1px solid #D0D5DD;border-radius:8px;padding:0 10px;font:500 12.5px Inter,sans-serif;min-width:220px;}
+.rdo-quem{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;} .rdo-quem:empty{display:none;} .rdo-q{display:inline-flex;align-items:center;gap:5px;border:1px solid #E4E9F2;border-radius:99px;padding:4px 10px;font:600 12px Inter,sans-serif;color:#667085;background:#fff;} button.rdo-q.ok{color:#067647;border-color:#ABEFC6;background:#ECFDF3;cursor:pointer;} .rdo-res-tit{display:block;font:800 12px Inter,sans-serif;color:#1652D8;margin-bottom:4px;}
+.loc-grade{display:grid;grid-template-columns:1fr 280px;gap:12px;} .loc-mapa{height:520px;border-radius:14px;border:1px solid #E4E9F2;z-index:0;} .loc-lista{max-height:520px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:10px;} .loc-lista button,.loc-lista a{border:0;background:none;text-align:left;padding:8px;border-radius:9px;cursor:pointer;color:inherit;text-decoration:none;} .loc-lista button:hover,.loc-lista a:hover{background:#F2F4F7;} .loc-lista b{display:block;font-size:13.5px;} .loc-lista small{color:#667085;} .vx-loc-ic{color:#079455;padding:0 8px;align-self:center;} @media(max-width:760px){.loc-grade{grid-template-columns:1fr;} .loc-mapa{height:360px;}}
 /* programação de serviços (ordens de serviço) */
 .os-tabw{overflow-x:auto;} .os-tab{width:100%;border-collapse:collapse;font-size:13px;} .os-tab th{text-align:left;font:800 10px Inter,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#667085;background:#F8FAFC;padding:8px;}
 .os-tab td{padding:8px;border-top:1px solid #F2F4F7;vertical-align:top;} .os-tab td small{display:block;color:#667085;font-size:11.5px;margin-top:2px;} .os-serv{min-width:160px;white-space:pre-line;}

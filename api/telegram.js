@@ -322,7 +322,7 @@ function textoObra(D, termo, hj) {
   const aRec = D.faturamentos.filter(f => f.titulo_obra === ob && R.iso(R.campo(f, 'emissao_nf')) && !/previst/i.test(String(f.tipo_faturamento || '')) && !(R.iso(f.data_recebimento) && R.iso(f.data_recebimento) <= hj)).reduce((s, f) => s + (R.num(f.faturamento_liquido) || R.num(f.faturamento_bruto)), 0);
   const tar = D.acoes.filter(t => R.tarefaAberta(t) && t.titulo_obra === ob).sort((a, b) => (R.iso(a.quando) || '9').localeCompare(R.iso(b.quando) || '9'));
   const reu = D.reunioes.filter(r => R.reuniaoValida(r) && r.titulo_obra === ob && R.iso(r.data) >= hj).sort((a, b) => (R.iso(a.data) + (a.hora || '')).localeCompare(R.iso(b.data) + (b.hora || '')));
-  const dia = D.diario_obra.filter(d => d.titulo_obra === ob && R.iso(d.data)).sort((a, b) => R.iso(b.data).localeCompare(R.iso(a.data)))[0];
+  const dia = D.diario_obra.filter(d => d.titulo_obra === ob && R.iso(d.data) && !(d.auto === 'sim' && !d.preenchido_em)).sort((a, b) => R.iso(b.data).localeCompare(R.iso(a.data)))[0];
   const meds = D.medicoes.filter(m => m.titulo_obra === ob).sort((a, b) => (+b.numero || 0) - (+a.numero || 0));
   const pct = (a, b) => b > 0 ? ` (${Math.round(a / b * 100)}% do contrato)` : '', soma = M => R.reais(M.reduce((s, c) => s + c.valor, 0));
   const P = [`🏗 <b>${esc(ob)}</b>${L[0].st ? ' · ' + esc(L[0].st) : ''}`,
