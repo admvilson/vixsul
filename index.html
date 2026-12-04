@@ -13522,7 +13522,7 @@ const Eng=(function(){
   let rdoNFech=null;
   setInterval(()=>{try{
     if(!(App.state&&App.state.data)||!Auth._session)return;
-    criarDiariosAuto();
+    criarDiariosAuto();criarProgAuto();
     const todos=D().diario_obra||[],n=todos.filter(rdoFechado).length,hj=hojeRdo();
     if(rdoNFech!==null&&n!==rdoNFech&&document.getElementById('view-diario')?.classList.contains('active')&&!document.getElementById('fin-ov')?.classList.contains('open'))renderDiario();
     rdoNFech=n;
@@ -14343,13 +14343,16 @@ const Eng=(function(){
     if(!(await simNaoRdo(n>1?`Dispensar ${n} pendências?`:'Dispensar a pendência?',`${n>1?`As <b>${n}</b> pendências`:`<b>${fe(ps[0].txt)}</b>`} do dia <b>${fe(brDe(dt(r.data)))}</b> (${fe(r.titulo_obra)}) saem da lista sem correção. Fica registrado que você dispensou e quando.`,n>1?`Sim, dispensar ${n}`:'Sim, dispensar','fa-check')))return;
     const disp={...objDe(r.pend_disp)};ps.forEach(p=>{disp[p.k]={por:eu().nome,em:todayDateTime(),txt:p.txt};});
     try{await executar(()=>salvar('Diário de obra',{...r,pend_disp:JSON.stringify(disp)},r.rowid));toast(n>1?`${n} pendências dispensadas.`:'Pendência dispensada.','success');}catch(e){toast(e.message||String(e),'error');}}
+  // o PDF das pendências do filtro (obra e mês)
+  function pdfPendRdo(L){if(!L.length)return toast('Nenhuma pendência neste filtro.','error');const e=s=>fe(String(s==null?'':s)),th='text-align:left;padding:4px 6px;background:#f2f2f7;font-size:9.5px',td='padding:4px 6px;border-top:1px solid #e5e5ea;font-size:10px;vertical-align:top';
+    App._relExportPaginado({titulo:'Diário de obra — pendências',subLinhas:[RD.obra||'Todas as obras',RD.mes==='__todos'?'Todos os meses':String(RD.mes).split('-').reverse().join('/')],blocosArr:[`<table style="width:100%;border-collapse:collapse"><tr><th style="${th}">Dia</th><th style="${th}">Obra</th><th style="${th}">Registrado por</th><th style="${th}">Pendência</th></tr>${L.flatMap(x=>x.P.adm.map(p=>`<tr><td style="${td}">${e(brDe(dt(x.r.data)))}</td><td style="${td}">${e(x.r.titulo_obra)}</td><td style="${td}">${e(x.r.responsavel||x.r.criado_por||'')}</td><td style="${td}">${e(p.txt)}</td></tr>`)).join('')}</table>`]});}
   function renderPendRdo(box){
     const kHoje=hojeRdo().slice(0,7);if(RD.mes==='')RD.mes=kHoje;
     const todos=D().diario_obra||[],mais=todos.map(r=>String(r.data||'').slice(0,7)).filter(Boolean).sort()[0],nAntes=mais?Math.max(12,(+kHoje.slice(0,4)-+mais.slice(0,4))*12+(+kHoje.slice(5)-+mais.slice(5))):12;
     const L=pendLista(),tot=L.reduce((s,x)=>s+x.P.adm.length,0),nFoto=L.reduce((s,x)=>s+x.P.adm.filter(p=>p.foto).length,0);App._rdoPend=L;
     const acoes=(p,i)=>`${p.foto?`<button type="button" class="fin-bt mini" data-rp="verfoto" data-i="${i}" data-k="${fe(p.foto)}"><i class="fas fa-eye"></i> Ver a foto</button><button type="button" class="fin-bt mini verde" data-rp="aceitar" data-i="${i}" data-k="${fe(p.foto)}"><i class="fas fa-check"></i> Aceitar</button>`:''}<button type="button" class="fin-bt mini" data-rp="dispensar" data-i="${i}" data-k="${fe(p.k)}" title="Tirar da lista sem corrigir (fica registrado quem dispensou)">Dispensar</button>`;
     box.innerHTML=`<div class="fin-wrap">${abasRdo()}
-      ${cab('Pendências do diário','O que ficou faltando nos diários salvos. Quem registra <b>nunca fica travado</b>: salva, vê a lista e ela vem para cá. Corrija em <b>Abrir o dia para corrigir</b> (o dia fechado é reaberto por 1 hora), <b>aceite</b> a foto do horímetro anexada fora do horário ou <b>dispense</b> o que não tem como corrigir (fica registrado quem dispensou). Corrigida, a pendência sai da lista sozinha.',`${GS.selMes(RD.mes==='__todos'?'':RD.mes,'data-rd="mes"',nAntes,0).replace('</select>',`<option value="__todos" ${RD.mes==='__todos'?'selected':''}>Todos os meses</option></select>`)}`)}
+      ${cab('Pendências do diário','O que ficou faltando nos diários salvos. Quem registra <b>nunca fica travado</b>: salva, vê a lista e ela vem para cá. Corrija em <b>Abrir o dia para corrigir</b> (o dia fechado é reaberto por 1 hora), <b>aceite</b> a foto do horímetro anexada fora do horário ou <b>dispense</b> o que não tem como corrigir (fica registrado quem dispensou). Corrigida, a pendência sai da lista sozinha.',`${GS.selMes(RD.mes==='__todos'?'':RD.mes,'data-rd="mes"',nAntes,0).replace('</select>',`<option value="__todos" ${RD.mes==='__todos'?'selected':''}>Todos os meses</option></select>`)}<button type="button" class="fin-bt" data-rp="pdf"><i class="fas fa-file-pdf"></i> Exportar PDF</button>`)}
       <div class="fin-filtros"><select class="filter-select" data-rd="obra"><option value="">Todas as obras</option>${obrasNomes().map(o=>`<option ${RD.obra===o?'selected':''}>${fe(o)}</option>`).join('')}</select></div>
       <div class="fin-kpis">${kpi(L.length?'laranja':'verde','Dias com pendência',L.length,RD.obra?'nesta obra':'somando as obras')}${kpi(tot?'vermelho':'verde','Pendências',tot,'para você resolver')}${kpi(nFoto?'laranja':'','Fotos fora do horário',nFoto,'esperando você aceitar')}</div>
       ${L.length?`<div class="rdo-pend-lista">${L.map((x,i)=>{const r=x.r,d=dt(r.data);
@@ -14360,7 +14363,7 @@ const Eng=(function(){
     </div>`;
     box.onchange=ev=>{const s=ev.target.closest('select[data-rd]');if(!s)return;RD[s.dataset.rd]=s.value;renderDiario();};
     box.onclick=ev=>{const t=ev.target.closest('button[data-rd="aba"]');if(t){RD.aba=t.dataset.rdAba;return renderDiario();}
-      const b=ev.target.closest('button[data-rp]');if(!b)return;const x=(App._rdoPend||[])[+b.dataset.i];if(!x)return;const r=x.r,a=b.dataset.rp,k=b.dataset.k;
+      const b=ev.target.closest('button[data-rp]');if(!b)return;if(b.dataset.rp==='pdf')return pdfPendRdo(L);const x=(App._rdoPend||[])[+b.dataset.i];if(!x)return;const r=x.r,a=b.dataset.rp,k=b.dataset.k;
       if(a==='abrir')return abrirParaCorrigir(r);
       if(a==='verfoto'){const f=maqDe(r)[fk(k)]||{};return verFotosHor([{uid:f.uid,thumb:f.thumb,rot:(LEIT.find(y=>y[0]===k)||[])[1]||k,quando:quandoHor(f.data,f.hora),gps:GS.gps.de(f)}],0);}
       if(a==='aceitar')return aceitarFotoFora(r,k);
@@ -14696,15 +14699,18 @@ const Eng=(function(){
     if(!L.length)return toast('Nenhum abastecimento neste filtro.','error');
     GS.baixarCSV('combustivel',['Dia','Obra','Máquina','Litros','Valor','R$ por litro','Horímetro','Foto do horímetro','Posto','Observação'],L.map(x=>{const li=val(x.litros),va=val(x.valor);return [brDe(dt(x.data)),x.titulo_obra,x.maquina||MAQ_FIXA,n2(li),n2(va),li>0?n2(va/li):'',numBR(x.horimetro)>0?String(x.horimetro).replace('.',','):'',objDe(x.horimetro_foto).uid?'sim':'',x.fornecedor||'',x.obs||''];}));
     toast(`${L.length} abastecimento(s) exportado(s).`,'success');}
-  /* ═══ PROGRAMAÇÃO DE SERVIÇOS — as ordens de serviço (o dono pediu, 02/12) ═══
+  /* ═══ PROGRAMAÇÃO DE SERVIÇOS — as ordens de serviço (o dono pediu, 02/12; em dias desde 04/12) ═══
      Tudo no Planejamento:
-       cfg_os     — colunas a mais da tabela e quem programa / quem recebe (só o Administrador muda; guarda id e nome, para quem
-                    programa não precisar ler a lista de usuários);
-       os_servico — a ordem (ss = o número que quem programa digita; ponto = o lugar marcado por quem executa): Programada → Em execução (já tem foto) → Concluída (concluida_em). Só quem recebeu executa;
+       cfg_os     — as colunas e quem programa / quem recebe (só o Administrador muda; guarda id e nome);
+       os_dia     — o dia da programação de uma obra (como o Registros do dia): nasce sozinho às 6h nas obras da
+                    Programação automática (obra.prog_auto), fecha às 19h ou em "Fechar o dia" e só o Administrador reabre.
+                    Dia fechado não recebe ordem nova nem muda as que tem; quem executa ainda executa e quem programou dá a baixa;
+       os_servico — a ordem (ss = o número que quem programa digita; ponto = o lugar exato, marcado no mapa ou pelo celular de
+                    quem executa): Programada → Em execução (já tem foto) → Aguardando baixa (quem executou encerrou: concluida_em)
+                    → Concluída (quem programou informou que encerrou no sistema da contratante: baixa='sim');
        (usuário externo grava por causa do seguranca/passo-8-ordens-de-servico.sql)
-       os_foto    — uma linha por foto (fase inicio/durante/fim). Separadas da ordem para uma gravação não passar por cima da outra.
-     Finalizar exige foto nas três fases e a localização do aparelho naquela hora. */
-  const OS={sit:'todas',para:''};
+       os_foto    — uma linha por foto (fase inicio/durante/fim). Encerrar exige TODAS as fotos (2 + 6 + 2) e a localização. */
+  const OS={sit:'todas',para:'',mes:''};
   const FASES_OS=[['inicio','Início',2],['durante','Durante',6],['fim','Fim',2]];
   const cfgOsReg=()=>(D().planejamento||[]).find(p=>p.tipo==='cfg_os')||null;
   const cfgOs=()=>{const c=cfgOsReg()||{},regra=(x,t)=>{x=objDe(x);return {t:['texto','num'].includes(x.t)?x.t:t,min:+x.min||0,max:+x.max||0,obg:!!x.obg,ops:[]};},pes=v=>(listaDe(v)||[]).filter(x=>x&&x.id).map(x=>({id:String(x.id),nome:String(x.nome||x.id)}));
@@ -14716,46 +14722,107 @@ const Eng=(function(){
   const verOs=()=>{const t=podeProgOs();return todasOs().filter(o=>t||minhaOs(o));};
   const usaOs=()=>podeAbaRdo('prog')&&(podeProgOs()||souOs(cfgOs().recebe)||todasOs().some(minhaOs));
   const fotosOs=o=>(D().planejamento||[]).filter(p=>p.tipo==='os_foto'&&p.os_uid===o.os_uid).sort((a,b)=>String(a.quando||'').localeCompare(String(b.quando||'')));
-  const sitOs=o=>o.concluida_em?'Concluída':fotosOs(o).length?'Em execução':'Programada';
-  const pillOs=o=>{const s=sitOs(o);return `<span class="eng-pill ${s==='Concluída'?'verde':s==='Em execução'?'laranja':'azul'}">${s}</span>`;};
+  const sitOs=o=>o.concluida_em?(o.baixa==='sim'?'Concluída':'Aguardando baixa'):fotosOs(o).length?'Em execução':'Programada';
+  const pillOs=o=>{const s=sitOs(o);return `<span class="eng-pill ${s==='Concluída'?'verde':s==='Em execução'?'laranja':s==='Aguardando baixa'?'os-baixa':'azul'}">${s}</span>`;};
   // o número é a SS que quem programa digita (as primeiras ordens, de antes disso, têm a numeração do sistema)
   const numOs=o=>o.ss?'SS '+o.ss:o.num?'OS '+String(o.num).padStart(3,'0'):'Sem SS';
-  // endereço com os códigos da concessionária ("3272 RU 12 AL… - 4 BAIRRO - 3 CIDADE"): sem os códigos, o mapa acha
+  // endereço com os códigos da concessionária ("3272 RU 12 AL… - 4 BAIRRO - 3 CIDADE"): sem os códigos
   const endMapaOs=e=>String(e||'').replace(/\s+/g,' ').trim().replace(/^\d{1,6}\s+(?=(?:RU|RUA|AV|AVENIDA|TV|TR|TRAV|TRAVESSA|AL|ALAMEDA|PC|PCA|PRACA|PRAÇA|ROD|LAD|EST|VL|VIA|BC|BECO|CAM)\b)/i,'').replace(/\s-\s\d{1,5}\s+(?=[A-Za-zÀ-ú]{3,})(?!DE\b|DO\b|DA\b)/g,' - ').replace(/^RU\s/i,'RUA ').replace(/^TV\s/i,'TRAVESSA ').replace(/^PC\s/i,'PRAÇA ').replace(/N[º°]\s*/gi,'').replace(/\s+-\s+/g,', ');
   const quandoOs=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});};
-  const abertasOs=()=>{const L=verOs().filter(o=>!o.concluida_em),m=L.filter(minhaOs);return podeProgOs()?L.length:m.length;};
-  // o ponto exato (opcional): coordenadas ou o link do Google Maps que traz as coordenadas
+  const abertasOs=()=>{const L=verOs().filter(o=>podeProgOs()?(!o.concluida_em||o.baixa!=='sim'):!o.concluida_em);return podeProgOs()?L.length:L.filter(minhaOs).length;};
+  // o ponto exato: coordenadas ou o link do Google Maps que traz as coordenadas
   function pontoOs(s){s=String(s||'');let m=s.match(/(-?\d{1,2}\.\d{3,})\s*(?:,|%2C|;|\s)\s*(-?\d{1,3}\.\d{3,})/i);if(m)return {lat:+m[1],lng:+m[2]};
     m=s.match(/(-?\d{1,2}),(\d{3,})\s+(-?\d{1,3}),(\d{3,})/);return m?{lat:+(m[1]+'.'+m[2]),lng:+(m[3]+'.'+m[4])}:null;}
-  const destinoOs=o=>{const p=pontoOs(o.ponto);if(p)return p.lat+','+p.lng;
-    // "… - 4 BAIRRO - 3 CIDADE": a cidade já está no fim — não juntar a da obra
-    if(/-\s*\d{1,5}\s+[^-]+-\s*\d{1,5}\s+[^-]+$/.test(String(o.endereco||'')))return endMapaOs(o.endereco)+', BA';
-const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).split(/\s*[-\/,]\s*/)[0];return c&&!(c1&&cn(e).includes(c1))?`${e}, ${c}`:e;};
+  // o endereço em texto para procurar no mapa (APROXIMADO — o exato é o ponto marcado)
+  const endBuscaOs=o=>{if(/-\s*\d{1,5}\s+[^-]+-\s*\d{1,5}\s+[^-]+$/.test(String(o.endereco||'')))return endMapaOs(o.endereco)+', BA';
+    const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).split(/\s*[-\/,]\s*/)[0];return c&&!(c1&&cn(e).includes(c1))?`${e}, ${c}`:e;};
+  const destinoOs=o=>{const p=pontoOs(o.ponto);return p?p.lat+','+p.lng:endBuscaOs(o);};
   const rotaOs=o=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination='+encodeURIComponent(destinoOs(o));
   const wazeOs=o=>{const p=pontoOs(o.ponto);return 'https://waze.com/ul?navigate=yes&'+(p?'ll='+p.lat+'%2C'+p.lng:'q='+encodeURIComponent(destinoOs(o)));};
   const btsRotaOs=o=>`<a class="fin-bt pri os-ir" href="${fe(rotaOs(o))}" target="_blank" rel="noopener"><i class="fas fa-location-arrow"></i> Ir até o local</a><a class="fin-bt" href="${fe(wazeOs(o))}" target="_blank" rel="noopener"><i class="fas fa-route"></i> Ir pelo Waze</a>`;
+  /* ── O DIA DA PROGRAMAÇÃO ── */
+  const diasOsReg=()=>(D().planejamento||[]).filter(p=>p.tipo==='os_dia'&&p.titulo_obra&&p.data);
+  const diaOsReg=(ob,d)=>diasOsReg().find(p=>p.titulo_obra===ob&&String(p.data)===String(d))||null;
+  const fechadoDiaOs=(ob,d)=>{const r=diaOsReg(ob,d);if(r&&r.fechado&&r.fechado.em)return true;if(r&&r.aberto_ate&&new Date(r.aberto_ate)>new Date())return false;return passouHoraRdo(String(d));};
+  const podeMexerDiaOs=(ob,d)=>ehAdmRdo()||!fechadoDiaOs(ob,d);
+  async function gravarDiaOs(ob,d,extra){const r=diaOsReg(ob,d);await salvar('Planejamento',{...(r?limpoRdo(r):{tipo:'os_dia',titulo_obra:ob,data:d,data_lancamento:todayDateTime()}),...extra},r?r.rowid:null);}
+  let progAutoRodando=false;
+  async function criarProgAuto(){
+    if(progAutoRodando||!(App.state&&App.state.data)||!Auth._session||App.state._busy||new Date().getHours()<6)return;const hj=hojeRdo();
+    const obs=(D().obras||[]).filter(o=>o.prog_auto==='sim').map(nomeObra).filter(Boolean),k=ob=>'os-auto-'+hj+'-'+ob,tentou=ob=>{try{return !!localStorage.getItem(k(ob));}catch(e){return false;}};
+    const novas=obs.filter(ob=>!tentou(ob)&&!diaOsReg(ob,hj));if(!novas.length)return;progAutoRodando=true;
+    try{for(const ob of novas){try{localStorage.setItem(k(ob),'1');}catch(e){}await salvar('Planejamento',{tipo:'os_dia',titulo_obra:ob,data:hj,auto:'sim',data_lancamento:todayDateTime()},null);}await new Promise(ok=>App.init(false,()=>ok()));}
+    catch(e){console.warn('programação automática',e);}finally{progAutoRodando=false;}}
+  function progAutoObras(){
+    if(!ehAdmRdo())return toast('Só o Administrador escolhe as obras.','error');
+    const L=(D().obras||[]).map(o=>({o,ob:nomeObra(o),and:!!(Eng.emAndamento&&Eng.emAndamento(o))})).filter(x=>x.ob).sort((a,b)=>(b.and-a.and)||a.ob.localeCompare(b.ob,'pt-BR'));
+    janela('Programação automática',`<div class="fin-resumo">Nas obras marcadas, o dia da programação é <b>criado sozinho às 6h</b>. Quem programa coloca as ordens dentro do dia. Às 19h o dia fecha (ou antes, em <b>Fechar o dia</b>) e só o Administrador reabre.</div>
+      <ul class="rdo-auto-lista">${L.map((x,i)=>`<li><label><input type="checkbox" data-pa="${i}" ${x.o.prog_auto==='sim'?'checked':''}><span><b>${fe(x.ob)}</b><small>${x.and?'em andamento':fe(statusObra(x.o)||'—')}</small></span></label></li>`).join('')}</ul>`,
+      [{html:'<i class="fas fa-floppy-disk"></i> Salvar',cls:'pri',acao:async jj=>{const mud=L.map((x,i)=>({x,v:jj.querySelector(`[data-pa="${i}"]`).checked?'sim':''})).filter(z=>(z.x.o.prog_auto||'')!==z.v);
+        if(!mud.length)return toast('Nada mudou.','success');await executar(async()=>{for(const z of mud)await salvar('Obras',{...z.x.o,prog_auto:z.v},z.x.o.rowid);});toast('Salvo — o dia de hoje aparece em instantes (a partir das 6h).','success');setTimeout(criarProgAuto,1500);}}],560);}
+  function novoDiaOs(){if(!podeProgOs())return toast('O Administrador escolhe quem programa serviços.','error');
+    janela('Abrir um dia na programação',`<div class="fin-linha"><div class="fin-fld"><label>Obra</label><select data-ob><option value="">Selecione a obra…</option>${obrasNomes().map(o=>`<option ${o===RD.obra?'selected':''}>${fe(o)}</option>`).join('')}</select></div><div class="fin-fld"><label>Dia</label><input type="date" data-d value="${hojeRdo()}" min="${ehAdmRdo()?'':hojeRdo()}"></div></div>`,
+      [{html:'<i class="fas fa-calendar-plus"></i> Abrir o dia',cls:'pri',acao:async jj=>{const ob=jj.querySelector('[data-ob]').value,d=jj.querySelector('[data-d]').value;if(!ob)throw new Error('Escolha a obra.');if(!d)throw new Error('Escolha o dia.');
+        if(diaOsReg(ob,d))return toast('Este dia já existe na programação.','info');if(fechadoDiaOs(ob,d)&&!ehAdmRdo())throw new Error('Este dia já encerrou — só o Administrador abre.');
+        await executar(()=>gravarDiaOs(ob,d,ehAdmRdo()&&passouHoraRdo(d)?{aberto_ate:new Date(Date.now()+3600e3).toISOString()}:{}));OS.mes=d.slice(0,7);toast('Dia aberto.','success');}}],520);}
+  async function fecharDiaOs(ob,d){if(!ehAdmRdo())return toast('Só o Administrador fecha o dia.','error');
+    if(!(await simNaoRdo(`Fechar o dia ${brDe(dt(d))}?`,`A programação de <b>${fe(brDe(dt(d)))}</b> da obra <b>${fe(ob)}</b> não recebe ordem nova nem muda as que tem. Quem executa ainda executa e quem programou ainda dá a baixa. <b>Só o Administrador reabre.</b>`,'Sim, fechar','fa-lock')))return;
+    try{await executar(()=>gravarDiaOs(ob,d,{fechado:{em:todayDateTime(),por:eu().nome},aberto_ate:''}));toast('Dia fechado.','success');}catch(e){toast(e.message||String(e),'error');}}
+  async function reabrirDiaOs(ob,d){if(!ehAdmRdo())return toast('Só o Administrador reabre.','error');
+    const h=await horasReabrirRdo(`Reabrir o dia ${brDe(dt(d))}`,`A programação de <b>${fe(brDe(dt(d)))}</b> da obra <b>${fe(ob)}</b> volta a poder ser mudada pelo tempo que você escolher.`,'Reabrir');if(!h)return;
+    try{await executar(()=>gravarDiaOs(ob,d,{fechado:null,aberto_ate:new Date(Date.now()+h*3600e3).toISOString()}));toast('Dia reaberto.','success');}catch(e){toast(e.message||String(e),'error');}}
+  /* ── A LISTA: um cartão por obra e dia, com as ordens dentro ── */
+  const linhasOsHtml=(L,C)=>`<div class="os-tabw"><table class="os-tab" data-cel-cartao data-sem-ordem><thead><tr><th>SS</th><th>Situação</th><th>Serviço</th><th>Endereço</th>${C.cols.map(c=>`<th>${fe(c.n)}</th>`).join('')}<th>Para</th><th>Programado por</th><th class="os-ac"></th></tr></thead><tbody>${L.map(o=>`<tr><td class="os-num"><b>${fe(numOs(o))}</b></td><td>${pillOs(o)}${o.concluida_em?`<small>${fe(quandoOs(o.concluida_em))}</small>`:''}${o.concluida_em&&o.baixa==='nao'?'<small class="t-err">ainda não encerrada no sistema</small>':''}</td><td class="os-serv">${fe(o.servico)}</td><td>${fe(o.endereco)}${pontoOs(o.ponto)?'<small><i class="fas fa-location-crosshairs"></i> ponto exato marcado</small>':''}</td>${C.cols.map(c=>`<td>${fe(o['cx_'+c.id]||'')}</td>`).join('')}<td>${fe(o.para)}</td><td>${fe(o.programado_por)}<small>${fe(quandoOs(o.programado_em))}</small></td><td class="os-ac"><button type="button" class="fin-bt ${minhaOs(o)&&!o.concluida_em||podeProgOs()&&o.concluida_em&&o.baixa!=='sim'?'pri':''}" data-os="abrir" data-id="${fe(o.os_uid)}">${minhaOs(o)&&!o.concluida_em?'Executar':podeProgOs()&&o.concluida_em&&o.baixa!=='sim'?'Dar baixa':'Abrir'} <i class="fas fa-chevron-right"></i></button></td></tr>`).join('')}</tbody></table></div>`;
   function renderOs(box){
-    const prog=podeProgOs(),C=cfgOs(),base=verOs().filter(o=>!RD.obra||o.titulo_obra===RD.obra),pessoas=[...new Map(base.map(o=>[String(o.para_id),o.para]))].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'pt-BR'));
+    const prog=podeProgOs(),C=cfgOs(),kHoje=hojeRdo().slice(0,7);if(!OS.mes)OS.mes=kHoje;
+    const noMes=d=>OS.mes==='__todos'||String(d||'').startsWith(OS.mes),daObra=ob=>!RD.obra||ob===RD.obra;
+    const base=verOs().filter(o=>daObra(o.titulo_obra)&&noMes(o.data)),pessoas=[...new Map(base.map(o=>[String(o.para_id),o.para]))].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'pt-BR'));
     if(OS.para&&!pessoas.some(p=>p[0]===OS.para))OS.para='';
-    const L=base.filter(o=>(OS.sit==='todas'||(OS.sit==='concluidas'?!!o.concluida_em:!o.concluida_em))&&(!OS.para||String(o.para_id)===OS.para))
-      .sort((a,b)=>(a.concluida_em?1:0)-(b.concluida_em?1:0)||(a.concluida_em?String(b.concluida_em).localeCompare(String(a.concluida_em)):String(a.data).localeCompare(String(b.data)))||(+b.num||0)-(+a.num||0));
-    const n=s=>base.filter(o=>sitOs(o)===s).length,hj=hojeRdo();
-    box.innerHTML=`<div class="fin-wrap">${abasRdo()}${cab('Programação de serviços','As ordens de serviço: quem programou, quem vai fazer, onde e quando. Quem recebe abre a ordem, vai até o endereço pelo mapa, tira as fotos do <b>início, durante e fim</b> e encerra — a localização exata entra sozinha.',`${ehAdmRdo()?'<button type="button" class="fin-bt" data-os="config"><i class="fas fa-sliders"></i> Configurar a programação</button>':''}${prog?'<button type="button" class="fin-bt pri" data-os="nova"><i class="fas fa-plus"></i> Programar serviço</button>':''}`)}
+    const passa=o=>(OS.sit==='todas'||(OS.sit==='abertas'?!o.concluida_em:OS.sit==='baixa'?(o.concluida_em&&o.baixa!=='sim'):(o.concluida_em&&o.baixa==='sim')))&&(!OS.para||String(o.para_id)===OS.para);
+    const L=base.filter(passa),dias=new Map(),chave=(ob,d)=>ob+'|'+d;
+    if(prog)diasOsReg().filter(r=>daObra(r.titulo_obra)&&noMes(r.data)).forEach(r=>dias.set(chave(r.titulo_obra,r.data),{ob:r.titulo_obra,d:String(r.data),L:[]}));
+    L.forEach(o=>{const k=chave(o.titulo_obra,o.data);if(!dias.has(k))dias.set(k,{ob:o.titulo_obra,d:String(o.data),L:[]});dias.get(k).L.push(o);});
+    const DIAS=[...dias.values()].sort((a,b)=>b.d.localeCompare(a.d)||a.ob.localeCompare(b.ob,'pt-BR'));App._osDias=DIAS;
+    const n=s=>base.filter(o=>sitOs(o)===s).length,nAuto=(D().obras||[]).filter(o=>o.prog_auto==='sim').length,hj=hojeRdo();
+    const mais=todasOs().map(o=>String(o.data).slice(0,7)).concat(diasOsReg().map(r=>String(r.data).slice(0,7))).filter(Boolean).sort()[0],nAntes=mais?Math.max(12,(+kHoje.slice(0,4)-+mais.slice(0,4))*12+(+kHoje.slice(5)-+mais.slice(5))):12;
+    const card=(x,i)=>{const fech=fechadoDiaOs(x.ob,x.d),r=diaOsReg(x.ob,x.d),dd=dt(x.d),nf=x.L.reduce((s,o)=>s+fotosOs(o).length,0),ab=r&&r.aberto_ate&&new Date(r.aberto_ate)>new Date();
+      const st=fech?`<span class="pm-st-dia fe"><i class="fas fa-lock"></i> ${r&&r.fechado&&r.fechado.em?'Fechado por '+fe(r.fechado.por||''):'Fechado às 19h'}</span>`:`<span class="pm-st-dia ab"><i class="fas fa-lock-open"></i> Aberto${ab?' · reaberto até '+hmAte(new Date(r.aberto_ate)):x.d===hj?' · fecha às 19h':''}</span>`;
+      const bts=`${prog&&!fech?`<button type="button" class="fin-bt mini pri" data-os="nova" data-i="${i}"><i class="fas fa-plus"></i> Programar serviço</button>`:''}${x.L.length?`<button type="button" class="fin-bt mini" data-os="pdfdia" data-i="${i}"><i class="fas fa-file-pdf"></i> PDF</button>`:''}${nf?`<button type="button" class="fin-bt mini" data-os="fotosdia" data-i="${i}"><i class="fas fa-download"></i> Fotos (${nf})</button>`:''}${ehAdmRdo()?(fech?`<button type="button" class="fin-bt mini" data-os="reabrir" data-i="${i}"><i class="fas fa-lock-open"></i> Reabrir</button>`:`<button type="button" class="fin-bt mini" data-os="fechar" data-i="${i}"><i class="fas fa-lock"></i> Fechar o dia</button>`):''}${ehAdmRdo()&&r&&!todasOs().some(o=>o.titulo_obra===x.ob&&String(o.data)===x.d)?`<button type="button" class="fin-bt mini" data-os="exdia" data-i="${i}" title="Excluir este dia vazio"><i class="fas fa-trash"></i></button>`:''}`;
+      return `<article class="pm-dia2 rdo-dia2${fech?' fech':''}"><div class="pm-dia2-cab">${folhinhaRdo(x.d)}<div class="pm-dia2-meta"><div class="pm-dia2-tit"><b>${dd?`${fe(DIAS_SEM[dd.getDay()])}, ${dd.getDate()} de ${fe(MESES_RDO[dd.getMonth()])}`:''}</b>${st}</div>${RD.obra?'':`<div class="rdo-obra"><i class="fas fa-helmet-safety"></i> ${fe(x.ob)}</div>`}<div class="rdo-pills"><span class="eng-pill"><i class="fas fa-list-check"></i> ${x.L.length} ${x.L.length===1?'ordem':'ordens'}</span></div></div><div class="pm-dia2-bt rdo-bts">${bts}</div></div>
+        <div class="eng-dia-txt rdo-corpo">${x.L.length?linhasOsHtml(x.L,C):`<p class="rv-dica" style="margin:0">Nenhuma ordem${OS.sit!=='todas'||OS.para?' neste filtro':''} neste dia.${prog&&!fech?' Clique em <b>Programar serviço</b>.':''}</p>`}</div></article>`;};
+    box.innerHTML=`<div class="fin-wrap">${abasRdo()}${cab('Programação de serviços','As ordens de serviço de cada dia: quem programou, quem vai fazer e onde. Quem recebe vai até o endereço pelo mapa, tira as fotos do <b>início, durante e fim</b> e encerra (a localização exata entra sozinha); depois quem programou dá a <b>baixa</b>.',`${GS.selMes(OS.mes==='__todos'?'':OS.mes,'data-os-f="mes"',nAntes,0).replace('</select>',`<option value="__todos" ${OS.mes==='__todos'?'selected':''}>Todos os meses</option></select>`)}${ehAdmRdo()?`<button type="button" class="fin-bt" data-os="config"><i class="fas fa-sliders"></i> Configurar a programação</button><button type="button" class="fin-bt" data-os="auto"><i class="fas fa-clock"></i> Programação automática${nAuto?` (${nAuto})`:''}</button>`:''}${prog?'<button type="button" class="fin-bt" data-os="novodia"><i class="fas fa-calendar-plus"></i> Abrir um dia</button>':''}<button type="button" class="fin-bt" data-os="pdf"><i class="fas fa-file-pdf"></i> Exportar PDF</button>`)}
       <div class="fin-filtros"><select class="filter-select" data-os-f="obra"><option value="">Todas as obras</option>${obrasNomes().map(o=>`<option ${RD.obra===o?'selected':''}>${fe(o)}</option>`).join('')}</select>
-        <select class="filter-select" data-os-f="sit">${[['abertas','Programadas e em execução'],['concluidas','Concluídas'],['todas','Todas']].map(([k,r])=>`<option value="${k}" ${OS.sit===k?'selected':''}>${r}</option>`).join('')}</select>
+        <select class="filter-select" data-os-f="sit">${[['todas','Todas'],['abertas','Programadas e em execução'],['baixa','Aguardando baixa'],['concluidas','Concluídas']].map(([k,r])=>`<option value="${k}" ${OS.sit===k?'selected':''}>${r}</option>`).join('')}</select>
         ${pessoas.length>1?`<select class="filter-select" data-os-f="para"><option value="">Todos os usuários</option>${pessoas.map(p=>`<option value="${fe(p[0])}" ${OS.para===p[0]?'selected':''}>${fe(p[1])}</option>`).join('')}</select>`:''}</div>
-      <div class="fin-kpis">${kpi('','Programadas',n('Programada'),'ainda não começaram')}${kpi('laranja','Em execução',n('Em execução'),'já têm foto')}${kpi('verde','Concluídas',n('Concluída'),'finalizadas')}</div>
-      ${L.length?`<div class="fin-card os-card"><div class="os-tabw"><table class="os-tab" data-cel-cartao><thead><tr><th>SS</th><th>Situação</th><th>Serviço</th><th>Obra e endereço</th>${C.cols.map(c=>`<th>${fe(c.n)}</th>`).join('')}<th>Para</th><th>Dia</th><th>Programado por</th><th class="os-ac"></th></tr></thead><tbody>${L.map(o=>`<tr><td class="os-num"><b>${fe(numOs(o))}</b></td><td>${pillOs(o)}${o.concluida_em?`<small>${fe(quandoOs(o.concluida_em))}</small>`:String(o.data)<hj?'<small class="t-err">atrasada</small>':''}</td><td class="os-serv">${fe(o.servico)}</td><td>${fe(o.endereco)}<small>${fe(o.titulo_obra)}</small></td>${C.cols.map(c=>`<td>${fe(o['cx_'+c.id]||'')}</td>`).join('')}<td>${fe(o.para)}</td><td>${brDe(dt(o.data))}</td><td>${fe(o.programado_por)}<small>${fe(quandoOs(o.programado_em))}</small></td><td class="os-ac"><button type="button" class="fin-bt ${minhaOs(o)&&!o.concluida_em?'pri':''}" data-os="abrir" data-id="${fe(o.os_uid)}">${minhaOs(o)&&!o.concluida_em?'Executar':'Abrir'} <i class="fas fa-chevron-right"></i></button></td></tr>`).join('')}</tbody></table></div></div>`
-        :`<div class="fin-card"><div class="fin-vazio">Nenhuma ordem de serviço neste filtro.${prog&&!C.recebe.length?`<br><small>${ehAdmRdo()?'Comece em <b>Configurar a programação</b>: escolha quem recebe os serviços.':'Falta o Administrador escolher quem recebe os serviços.'}</small>`:''}</div></div>`}</div>`;
-    box.onchange=ev=>{const s=ev.target.closest('[data-os-f]');if(!s)return;if(s.dataset.osF==='obra')RD.obra=s.value;else OS[s.dataset.osF]=s.value;renderDiario();};
+      <div class="fin-kpis">${kpi('','Programadas',n('Programada'),'ainda não começaram')}${kpi('laranja','Em execução',n('Em execução'),'já têm foto')}${kpi(n('Aguardando baixa')?'vermelho':'','Aguardando baixa',n('Aguardando baixa'),'encerradas — falta a baixa')}${kpi('verde','Concluídas',n('Concluída'),'com a baixa dada')}</div>
+      ${DIAS.length?`<div class="rdo-dias">${DIAS.map(card).join('')}</div>`:`<div class="fin-card"><div class="fin-vazio">Nenhum dia neste filtro.${prog?`<br><small>Os dias nascem sozinhos às 6h nas obras da <b>Programação automática</b>${ehAdmRdo()?'':' (o Administrador escolhe as obras)'}, ou em <b>Abrir um dia</b>.</small>`:''}${prog&&!C.recebe.length?`<br><small>${ehAdmRdo()?'Em <b>Configurar a programação</b>, escolha quem recebe os serviços.':'Falta o Administrador escolher quem recebe os serviços.'}</small>`:''}</div></div>`}</div>`;
+    box.onchange=ev=>{const s=ev.target.closest('[data-os-f]');if(!s)return;const k=s.dataset.osF;if(k==='obra')RD.obra=s.value;else if(k==='mes')OS.mes=s.value||kHoje;else OS[k]=s.value;renderDiario();};
     box.onclick=ev=>{const t=ev.target.closest('button[data-rd="aba"]');if(t){RD.aba=t.dataset.rdAba;return renderDiario();}
-      const b=ev.target.closest('[data-os]');if(!b)return;const a=b.dataset.os;
-      if(a==='config')return configurarOs();if(a==='nova')return novaOs();
-      if(a==='abrir'){const o=todasOs().find(x=>x.os_uid===b.dataset.id);if(o)abrirOs(o);}};}
+      const b=ev.target.closest('[data-os]');if(!b)return;const a=b.dataset.os,x=App._osDias[+b.dataset.i];
+      if(a==='config')return configurarOs();if(a==='auto')return progAutoObras();if(a==='novodia')return novoDiaOs();
+      if(a==='pdf'){const Ls=DIAS.flatMap(y=>y.L);if(!Ls.length)return toast('Nenhuma ordem neste filtro.','error');return pdfOs(Ls,[RD.obra||'Todas as obras',OS.mes==='__todos'?'Todos os meses':OS.mes.split('-').reverse().join('/')],false);}
+      if(a==='abrir'){const o=todasOs().find(y=>y.os_uid===b.dataset.id);if(o)abrirOs(o);return;}
+      if(!x)return;
+      if(a==='nova')return novaOs(x.ob,x.d);if(a==='fechar')return fecharDiaOs(x.ob,x.d);if(a==='reabrir')return reabrirDiaOs(x.ob,x.d);
+      if(a==='pdfdia')return pdfOs(x.L,[x.ob,brDe(dt(x.d))],true);
+      if(a==='fotosdia')return baixarFotos(x.L.flatMap(itensFotosOs),`Programação ${x.ob} ${x.d}`);
+      if(a==='exdia'){const r=diaOsReg(x.ob,x.d);if(r)confirmar('Excluir este dia vazio?',`<b>${fe(x.ob)} — ${brDe(dt(x.d))}</b> vai para a Lixeira.`,'Sim, excluir',async()=>{await executar(()=>excluir('Planejamento',r.rowid));toast('Excluído.','success');});}};}
+  const itensFotosOs=o=>fotosOs(o).map((f,k)=>({im:f,nome:nomeArq(`${numOs(o)} ${(FASES_OS.find(x=>x[0]===f.fase)||[])[1]||''} ${k+1}`)}));
+  /* PDF: a lista (o geral) ou o dia com cada ordem, o que foi feito e as fotos */
+  async function pdfOs(L,sub,detalhe){
+    const C=cfgOs(),fs=detalhe?L.flatMap(fotosOs):[];
+    if(fs.length&&GS.fotoSis.falta(fs).length){try{UI._showBusy('Preparando as fotos…');await GS.fotoSis.prep(fs);}catch(e){}finally{UI._hideBusy();}}
+    const e=s=>fe(String(s==null?'':s)),th='text-align:left;padding:4px 5px;background:#f2f2f7;font-size:9px',td='padding:4px 5px;border-top:1px solid #e5e5ea;font-size:9.5px;vertical-align:top';
+    const Ls=L.slice().sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.titulo_obra).localeCompare(String(b.titulo_obra))||String(a.ss||'').localeCompare(String(b.ss||''),'pt-BR',{numeric:true}));
+    const tabela=`<table style="width:100%;border-collapse:collapse"><tr>${['Dia','SS','Situação','Serviço','Endereço',...C.cols.map(c=>c.n),'Para','Programado por','Encerrada'].map(h=>`<th style="${th}">${e(h)}</th>`).join('')}</tr>${Ls.map(o=>`<tr>${[brDe(dt(o.data)),numOs(o),sitOs(o),o.servico,o.endereco,...C.cols.map(c=>o['cx_'+c.id]||''),o.para,o.programado_por,o.concluida_em?quandoOs(o.concluida_em):''].map(v=>`<td style="${td}">${e(v)}</td>`).join('')}</tr>`).join('')}</table>`;
+    const bloco=o=>{const F=fotosOs(o),fim=GS.gps.de({lat:o.fim_lat,lng:o.fim_lng});return `<div style="border:1px solid #d5d5da;border-radius:8px;padding:8px 10px;margin-top:8px;page-break-inside:avoid;font-size:10px"><b style="font-size:11px">${e(numOs(o))} — ${e(o.servico)}</b> · ${e(sitOs(o))}<br>${e(o.endereco)}${pontoOs(o.ponto)?` · ponto exato ${e(o.ponto)}`:''}<br>Para ${e(o.para)} · programado por ${e(o.programado_por)}${o.concluida_em?`<br><b>Encerrada</b> por ${e(o.concluida_por)} em ${e(quandoOs(o.concluida_em))}${fim?` · local ${e(GS.gps.txt(fim))}`:''}<br><b>O que foi feito:</b> ${e(o.obs_exec||'')}`:''}${o.baixa?`<br><b>Baixa:</b> ${o.baixa==='sim'?'encerrada no sistema':'ainda não encerrada no sistema'} — ${e(o.baixa_por||'')} ${e(quandoOs(o.baixa_em))}`:''}
+      ${F.length?`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${F.map(f=>`<div style="width:30mm;text-align:center"><img ${GS.fotoSis.attrs(f,false,300)} style="width:30mm;height:22mm;object-fit:cover;border-radius:3px"><div style="font-size:7.5px;color:#555">${e((FASES_OS.find(x=>x[0]===f.fase)||[])[1]||'')}</div></div>`).join('')}</div>`:''}</div>`;};
+    App._relExportPaginado({titulo:'Programação de serviços',subLinhas:sub,paisagem:!detalhe,blocosArr:[tabela+(detalhe?Ls.map(bloco).join(''):'')]});}
   // as regras de cada coluna: número = só algarismos e o ponto; mínimo e máximo de caracteres; obrigatória. '' = certo
-  const colsOs=()=>{const C=cfgOs();return [{id:'ss',...C.ss,n:'SS'},{id:'servico',...C.servico,n:'Serviço'},{id:'endereco',n:'Endereço completo',t:'texto',ops:[],obg:true},...C.cols.map(c=>({...c,id:'cx_'+c.id}))];};
+  const colsOs=()=>{const C=cfgOs();return [{id:'ss',...C.ss,n:'SS'},{id:'servico',...C.servico,n:'Serviço',obg:true},{id:'endereco',n:'Endereço completo',t:'texto',ops:[],obg:true},{id:'ponto',n:'Coordenadas (opcional)',t:'texto',ops:[],obg:false},...C.cols.map(c=>({...c,id:'cx_'+c.id}))];};
   const soNumOs=v=>String(v==null?'':v).replace(/[^\d.]/g,'');
   function erroOs(c,v){v=String(v==null?'':v).trim();if(!v)return c.obg?`${c.n}: preencha`:'';
+    if(c.id==='ponto')return pontoOs(v)?'':`${c.n}: não achei as coordenadas (ex.: -14.86123, -40.83912)`;
     if(c.t==='num'&&/[^\d.]/.test(v))return `${c.n}: só números e ponto`;if(c.t==='lista'&&!c.ops.includes(v))return `${c.n}: "${v}" não está na lista`;
     if(c.t!=='lista'&&+c.min>0&&v.length<+c.min)return `${c.n}: no mínimo ${c.min} caracteres`;if(c.t!=='lista'&&+c.max>0&&v.length>+c.max)return `${c.n}: no máximo ${c.max} caracteres`;return '';}
   const uidNovoOs=()=>'os'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -14763,78 +14830,109 @@ const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).spl
   async function avisarOs(uids,nome){try{const r=await fetch('https://vixsul.vercel.app/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'os',os_uid:uids})}),x=await r.json();
       if(!x.ok)toast('Programado, mas o aviso não saiu: '+(x.msg||'erro'),'error');else toast(x.aparelhos?`Programado. ${nome} foi avisado(a) no celular.`:`Programado. ${nome} ainda não ligou as notificações no celular — o aviso ficou no sino.`,x.aparelhos?'success':'info');}
     catch(e){toast('Programado, mas o aviso não saiu (internet ou serviço fora do ar).','error');}}
-  function podeNovaOs(){if(!podeProgOs()){toast('O Administrador escolhe quem programa serviços.','error');return false;}
+  function podeNovaOs(ob,d){if(!podeProgOs()){toast('O Administrador escolhe quem programa serviços.','error');return false;}
+    if(!podeMexerDiaOs(ob,d)){toast('Este dia está fechado — só o Administrador reabre.','error');return false;}
     if(!cfgOs().recebe.length){toast(ehAdmRdo()?'Antes, escolha quem recebe os serviços em Configurar a programação.':'Falta o Administrador escolher quem recebe os serviços.','error');return false;}return true;}
-  // PROGRAMAR: em tabela (uma linha = uma ordem, com o endereço dela) ou uma de cada vez, conforme a configuração
-  const novaOs=()=>{if(!podeNovaOs())return;return cfgOs().tabela?loteOs():formOs(null);};
-  function loteOs(){
-    const Cs=colsOs(),rot=pessoasOs(),MAXL=200;
-    const cel=(c,v)=>c.t==='lista'?`<select data-ol="${fe(c.id)}" aria-label="${fe(c.n)}"><option value=""></option>${c.ops.map(o=>`<option ${o===v?'selected':''}>${fe(o)}</option>`).join('')}</select>`:`<input data-ol="${fe(c.id)}" value="${fe(v||'')}" aria-label="${fe(c.n)}"${c.t==='num'?' inputmode="decimal" data-os-num':''}${+c.max>0?` maxlength="${+c.max}"`:''}${c.id==='servico'?' placeholder="vazio = o de cima"':c.id==='endereco'?' placeholder="Rua, número, bairro, cidade"':''}>`;
+  // PROGRAMAR (dentro do dia: a obra e o dia já são os do cartão): em tabela ou uma de cada vez, conforme a configuração
+  const novaOs=(ob,d)=>{if(!podeNovaOs(ob,d))return;return cfgOs().tabela?loteOs(ob,d):formOs(null,ob,d);};
+  /* EM LOTE: todas as colunas (SS, serviço, endereço, coordenadas, quem vai fazer, as colunas a mais e a observação), uma linha
+     por ordem — para copiar da planilha da contratante e colar (como na Fiscalização) */
+  function loteOs(ob,dia){
+    const rot=pessoasOs(),Cs=colsOs().concat([{id:'para',n:'Quem vai fazer',t:'lista',ops:rot.map(p=>p.rot),obg:true},{id:'obs',n:'Observação',t:'texto',ops:[],obg:false,max:500}]),MAXL=200;
+    const cel=(c,v)=>c.t==='lista'?`<select data-ol="${fe(c.id)}" aria-label="${fe(c.n)}"><option value=""></option>${c.ops.map(o=>`<option ${o===v?'selected':''}>${fe(o)}</option>`).join('')}</select>`:`<input data-ol="${fe(c.id)}" value="${fe(v||'')}" aria-label="${fe(c.n)}"${c.t==='num'?' inputmode="decimal" data-os-num':''}${+c.max>0?` maxlength="${+c.max}"`:''}${c.id==='endereco'?' placeholder="Rua, número, bairro, cidade"':c.id==='ponto'?' placeholder="-14.86123, -40.83912"':''}>`;
     const linha=o=>`<tr data-uid="${uidNovoOs()}">${Cs.map(c=>`<td>${cel(c,o&&o[c.id])}</td>`).join('')}<td class="rdo-tab-x"><button type="button" class="rv-ic err" data-ol-x title="Tirar a linha" aria-label="Tirar a linha"><i class="fas fa-xmark"></i></button></td></tr>`;
-    const j=janela('Programar serviços',`<div class="fin-linha"><div class="fin-fld"><label>Obra <span class="obg">*</span></label><select data-ob><option value="">Selecione a obra…</option>${obrasNomes().map(o=>`<option ${o===RD.obra?'selected':''}>${fe(o)}</option>`).join('')}</select></div>
-        <div class="fin-fld"><label>Dia para fazer <span class="obg">*</span></label><input type="date" data-dia value="${hojeRdo()}"></div>
-        <div class="fin-fld"><label>Quem vai fazer <span class="obg">*</span></label><select data-para><option value="">Selecione…</option>${rot.map(p=>`<option value="${fe(p.id)}">${fe(p.rot)}</option>`).join('')}</select></div>
-        <div class="fin-fld" style="grid-column:1/-1"><label>Serviço igual para todas as linhas</label><input data-sv placeholder="Vale nas linhas em que o serviço ficar vazio"${Cs[1].t==='num'?' data-os-num inputmode="decimal"':''}${+Cs[1].max>0?` maxlength="${+Cs[1].max}"`:''}></div>
-        <div class="fin-fld" style="grid-column:1/-1"><label>Observação para quem vai fazer</label><input data-obs maxlength="500"></div></div>
+    const j=janela('Programar serviços',`<div class="fin-resumo"><b>${fe(ob)}</b> · ${fe(brDe(dt(dia)))}</div>
       <div class="frm-sec"><i class="fas fa-table"></i> Ordens <small data-ol-n></small></div>
       <div class="rdo-tabw"><table class="rdo-tabc os-lote" data-cel-cartao data-sem-ordem><thead><tr>${Cs.map(c=>`<th class="ol-${fe(c.id.slice(0,3))}">${fe(c.n)}${c.obg?' *':''}</th>`).join('')}<th></th></tr></thead><tbody data-ol-b>${linha()}</tbody></table></div>
-      <div class="av-bts" style="margin-top:8px"><button type="button" class="fin-bt mini" data-ol-mais><i class="fas fa-plus"></i> Mais uma linha</button><button type="button" class="fin-bt mini" data-ol-colar><i class="fas fa-paste"></i> Colar lista</button></div>
-      <div class="os-colar" data-ol-cx hidden><p class="vk-dica">Copie do Excel (ou de uma lista) e cole aqui. <b>Só endereços:</b> um por linha. <b>Duas colunas:</b> SS e endereço. <b>Mais colunas:</b> na ordem ${Cs.map(c=>fe(c.n)).join(', ')} — ou com os nomes das colunas na primeira linha.</p><textarea rows="5" data-ol-t></textarea><button type="button" class="fin-bt mini pri" data-ol-por><i class="fas fa-check"></i> Pôr na tabela</button></div>`,
+      <div class="av-bts" style="margin-top:8px"><button type="button" class="fin-bt mini" data-ol-mais><i class="fas fa-plus"></i> Mais uma linha</button><button type="button" class="fin-bt mini" data-ol-colar><i class="fas fa-paste"></i> Colar da planilha</button><button type="button" class="fin-bt mini" data-ol-modelo title="Copia os nomes das colunas para montar a planilha"><i class="fas fa-copy"></i> Copiar o cabeçalho</button></div>
+      <div class="os-colar" data-ol-cx hidden><p class="vk-dica">Na planilha, deixe as colunas nesta ordem: <b>${Cs.map(c=>fe(c.n)).join(' · ')}</b> (ou com esses nomes na primeira linha, em qualquer ordem). Selecione as linhas, copie (Ctrl+C) e cole aqui (Ctrl+V). Também dá para colar direto numa célula da tabela.</p><textarea rows="5" data-ol-t></textarea><button type="button" class="fin-bt mini pri" data-ol-por><i class="fas fa-check"></i> Pôr na tabela</button></div>`,
       [{html:'<i class="fas fa-calendar-check"></i> Programar',cls:'pri',acao:async()=>{
-        const ob=j.querySelector('[data-ob]').value,dia=j.querySelector('[data-dia]').value,p=rot.find(x=>x.id===j.querySelector('[data-para]').value),sv=j.querySelector('[data-sv]').value.trim(),obs=j.querySelector('[data-obs]').value.trim();
-        if(!ob)throw new Error('Escolha a obra.');if(!dia)throw new Error('Escolha o dia.');if(!p)throw new Error('Escolha quem vai fazer.');
-        const L=ler().filter(x=>x.cheia);if(!L.length)throw new Error('Preencha pelo menos um endereço.');
+        if(!podeMexerDiaOs(ob,dia))throw new Error('Este dia fechou — só o Administrador reabre.');
+        const L=ler().filter(x=>x.cheia);if(!L.length)throw new Error('Preencha pelo menos uma linha.');
         j.querySelectorAll('.ol-ruim').forEach(x=>x.classList.remove('ol-ruim'));
-        for(const x of L){if(!x.o.servico)x.o.servico=sv;const c=Cs.find(c=>erroOs(c,x.o[c.id]))||(!x.o.servico?Cs[1]:null);
-          if(c){const e=x.tr.querySelector(`[data-ol="${c.id}"]`);e.classList.add('ol-ruim');e.focus();throw new Error(`Linha ${x.i+1} — ${erroOs(c,x.o[c.id])||'Serviço: preencha na linha ou no campo de cima'}.`);}}
+        for(const x of L){const c=Cs.find(c=>erroOs(c,x.o[c.id]));if(c){const el=x.tr.querySelector(`[data-ol="${c.id}"]`);el.classList.add('ol-ruim');el.focus();throw new Error(`Linha ${x.i+1} — ${erroOs(c,x.o[c.id])}.`);}}
         const ja=new Set(todasOs().filter(o=>o.titulo_obra===ob&&o.ss).map(o=>cn(o.ss))),rep=[...new Set(L.filter((x,i)=>x.o.ss&&(ja.has(cn(x.o.ss))||L.findIndex(y=>cn(y.o.ss||'')===cn(x.o.ss))!==i)).map(x=>x.o.ss))];
         if(rep.length&&!(await vxPergunta('SS repetida',`Já existe nesta obra ou está repetida na tabela: <b>${fe(rep.slice(0,8).join(', '))}</b>. Programar assim mesmo?`,'Sim, programar','Não')))return false;
-        const em=new Date().toISOString();
-        await executar(async()=>{for(const x of L){const u=x.tr.dataset.uid;await salvar('Planejamento',{tipo:'os_servico',os_uid:u,_ins_uid:u,titulo_obra:ob,data:dia,para:p.nome,para_id:p.id,obs,...x.o,ss:x.o.ss||'',programado_por:eu().nome,programado_por_id:eu().id,programado_em:em,data_lancamento:todayDateTime()},null);}});
-        await avisarOs(L.map(x=>x.tr.dataset.uid),p.nome);}}],1040);
+        const em=new Date().toISOString(),por=new Map();
+        await executar(async()=>{if(!diaOsReg(ob,dia))await gravarDiaOs(ob,dia,{});
+          for(const x of L){const u=x.tr.dataset.uid,p=rot.find(y=>y.rot===x.o.para),{para,...o}=x.o;
+            await salvar('Planejamento',{tipo:'os_servico',os_uid:u,_ins_uid:u,titulo_obra:ob,data:dia,...o,para:p.nome,para_id:p.id,ss:o.ss||'',...(o.ponto?{ponto:`${pontoOs(o.ponto).lat}, ${pontoOs(o.ponto).lng}`,ponto_por:eu().nome+' (programação)'}:{}),programado_por:eu().nome,programado_por_id:eu().id,programado_em:em,data_lancamento:todayDateTime()},null);
+            if(!por.has(p.id))por.set(p.id,{nome:p.nome,L:[]});por.get(p.id).L.push(u);}});
+        for(const v of por.values())await avisarOs(v.L,v.nome);}}],1180);
     const tb=j.querySelector('[data-ol-b]');
-    const ler=()=>[...tb.rows].map((tr,i)=>{const o={};tr.querySelectorAll('[data-ol]').forEach(e=>{o[e.dataset.ol]=String(e.value||'').trim();});return {tr,i,o,cheia:Object.values(o).some(Boolean)};});
-    const conta=()=>{const n=ler().filter(x=>x.o.endereco).length;j.querySelector('[data-ol-n]').textContent=n?`— ${n} endereço${n>1?'s':''}`:'';};
+    const ler=()=>[...tb.rows].map((tr,i)=>{const o={};tr.querySelectorAll('[data-ol]').forEach(e=>{o[e.dataset.ol]=String(e.value||'').trim();});return {tr,i,o,cheia:Object.entries(o).some(([k,v])=>v&&k!=='para')};});
+    const conta=()=>{const n=ler().filter(x=>x.cheia).length;j.querySelector('[data-ol-n]').textContent=n?`— ${n} ordem${n>1?'ns':''}`:'';};
+    const idDoCab=t=>{const k=cn(t);const c=Cs.find(c=>cn(c.n)===k);if(c)return c.id;return /^endere/.test(k)?'endereco':/^servic/.test(k)?'servico':/^(ss|os|n ss|no ss|numero|n)$/.test(k)?'ss':/^coord|^lat|^ponto|^localiz/.test(k)?'ponto':/^(quem|para|executor|responsavel|equipe)/.test(k)?'para':/^obs/.test(k)?'obs':'';};
     const por=(txt,trI,colI)=>{let G=String(txt).replace(/\r/g,'').split('\n').map(l=>l.split('\t').map(s=>s.trim())).filter(l=>l.some(Boolean));if(!G.length)return 0;
-      const larg=Math.max(...G.map(l=>l.length));let ids=Cs.map(c=>c.id);
-      const cab=G[0].map(t=>{const c=Cs.find(c=>cn(c.n)===cn(t))||(/^endere/.test(cn(t))?Cs[2]:/^servic/.test(cn(t))?Cs[1]:/^(ss|os|n ss|no ss)$/.test(cn(t))?Cs[0]:null);return c?c.id:'';});
-      if(cab.includes('endereco')&&G.length>1){ids=cab;G=G.slice(1);}
+      const larg=Math.max(...G.map(l=>l.length));let ids=Cs.map(c=>c.id);const cab=G[0].map(idDoCab);
+      if(cab.filter(Boolean).length>=2&&G.length>1){ids=cab;G=G.slice(1);}
       else if(colI>=0)ids=ids.slice(colI);else if(larg===1)ids=['endereco'];else if(larg===2)ids=['ss','endereco'];
       let fora=0,i=trI>=0?trI:ler().findIndex(x=>!x.cheia);if(i<0)i=tb.rows.length;
       G.forEach(l=>{if(i>=MAXL){fora++;return;}while(tb.rows.length<=i)tb.insertAdjacentHTML('beforeend',linha());const tr=tb.rows[i++];
-        l.forEach((v,k)=>{const c=Cs.find(c=>c.id===ids[k]);if(!c)return;const e=tr.querySelector(`[data-ol="${c.id}"]`);e.value=c.t==='lista'?(c.ops.find(o=>cn(o)===cn(v))||''):v;});});
+        l.forEach((v,k)=>{const c=Cs.find(c=>c.id===ids[k]);if(!c)return;const e=tr.querySelector(`[data-ol="${c.id}"]`);
+          if(c.id==='para'){const p=rot.find(p=>cn(p.rot)===cn(v))||rot.find(p=>cn(p.nome)===cn(v))||rot.find(p=>v&&cn(p.nome).startsWith(cn(v)));e.value=p?p.rot:'';if(v&&!p)e.classList.add('ol-ruim');return;}
+          e.value=c.t==='lista'?(c.ops.find(o=>cn(o)===cn(v))||''):c.t==='num'?soNumOs(v):v;});});
       conta();if(fora)toast(`Cabem ${MAXL} por vez — ${fora} ficaram de fora.`,'info');return G.length;};
-    j.addEventListener('input',ev=>{const e=ev.target;if(e.matches('[data-os-num]')){const v=soNumOs(e.value);if(v!==e.value)e.value=v;}if(e.matches('[data-ol]'))conta();});
+    j.addEventListener('input',ev=>{const e=ev.target;if(e.matches('[data-os-num]')){const v=soNumOs(e.value);if(v!==e.value)e.value=v;}if(e.matches('[data-ol]')){e.classList.remove('ol-ruim');conta();}});
+    j.addEventListener('change',ev=>{if(ev.target.matches('[data-ol]')){ev.target.classList.remove('ol-ruim');conta();}});
     j.addEventListener('paste',ev=>{const e=ev.target.closest('[data-ol]');if(!e)return;const t=(ev.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(t.trim()))return;ev.preventDefault();por(t,e.closest('tr').rowIndex-1,Cs.findIndex(c=>c.id===e.dataset.ol));});
     j.addEventListener('click',ev=>{
       if(ev.target.closest('[data-ol-mais]')){if(tb.rows.length>=MAXL)return toast(`Até ${MAXL} por vez.`,'info');tb.insertAdjacentHTML('beforeend',linha());tb.lastElementChild.querySelector('[data-ol]').focus();return;}
+      if(ev.target.closest('[data-ol-modelo]')){navigator.clipboard.writeText(Cs.map(c=>c.n).join('\t')).then(()=>toast('Cabeçalho copiado — cole na primeira linha da planilha.','success'),()=>toast('Não consegui copiar.','error'));return;}
       const x=ev.target.closest('[data-ol-x]');if(x){x.closest('tr').remove();if(!tb.rows.length)tb.insertAdjacentHTML('beforeend',linha());conta();return;}
       if(ev.target.closest('[data-ol-colar]')){const c=j.querySelector('[data-ol-cx]');c.hidden=!c.hidden;if(!c.hidden)c.querySelector('textarea').focus();return;}
       if(ev.target.closest('[data-ol-por]')){const t=j.querySelector('[data-ol-t]'),n=por(t.value,-1,-1);if(!n)return toast('Cole a lista primeiro.','error');t.value='';j.querySelector('[data-ol-cx]').hidden=true;toast(`${n} linha${n>1?'s':''} na tabela.`,'success');}});
     return j;}
-  // uma ordem de cada vez (e para ALTERAR uma que já existe). O ponto exato no mapa vem do aparelho de quem executa
-  function formOs(reg){if(!podeProgOs())return toast('O Administrador escolhe quem programa serviços.','error');
-    if(reg&&reg.concluida_em)return toast('Esta ordem já foi concluída.','error');
+  // uma de cada vez (e para ALTERAR uma que já existe) — a obra e o dia são os do dia aberto
+  function formOs(reg,ob,dia){if(!podeProgOs())return toast('O Administrador escolhe quem programa serviços.','error');
+    if(reg&&reg.concluida_em)return toast('Esta ordem já foi encerrada.','error');
+    ob=reg?reg.titulo_obra:ob;dia=reg?reg.data:dia;if(!podeMexerDiaOs(ob,dia))return toast('Este dia está fechado — só o Administrador reabre.','error');
     const Cs=colsOs(),rot=pessoasOs(reg),atual=reg&&rot.find(p=>p.id===String(reg.para_id)),uidOs=uidNovoOs();
-    const campo=c=>({k:c.id,label:c.n,obrig:!!c.obg||c.id==='servico',maxlen:+c.max>0?+c.max:0,...(c.t==='lista'?{tipo:'sel',ops:c.ops}:c.t==='num'?{tipo:'num',attrs:'data-os-numf'}:c.id==='servico'?{tipo:'area',linhas:2,inteira:true,ph:'O que é para fazer'}:c.id==='endereco'?{inteira:true,ph:'Rua, número, bairro, cidade'}:{})});
+    const campo=c=>({k:c.id,label:c.n,obrig:!!c.obg,maxlen:+c.max>0?+c.max:0,...(c.t==='lista'?{tipo:'sel',ops:c.ops}:c.t==='num'?{tipo:'num',attrs:'data-os-numf'}:c.id==='servico'?{tipo:'area',linhas:2,inteira:true,ph:'O que é para fazer'}:c.id==='endereco'?{inteira:true,ph:'Rua, número, bairro, cidade'}:c.id==='ponto'?{inteira:true,ph:'Cole as coordenadas ou o link do Google Maps — ou use Marcar no mapa'}:{})});
     const cfg={aba:'Planejamento',nomeItem:'serviço',larg:760,titulo:()=>reg?'Alterar '+numOs(reg):'Programar serviço',btSalvar:reg?'Salvar':'Programar',podeMexer:()=>podeProgOs(),campos:[
-      {k:'titulo_obra',label:'Obra',tipo:'obra',obrig:true,padrao:()=>RD.obra||''},{k:'data',label:'Dia para fazer',tipo:'data',obrig:true,padrao:()=>hojeRdo()},
+      {k:'titulo_obra',tipo:'oculto'},{k:'data',tipo:'oculto'},{k:'_dia',tipo:'html',html:()=>`<div class="fin-resumo"><b>${fe(ob)}</b> · ${fe(brDe(dt(dia)))}</div>`},
       {k:'para',label:'Quem vai fazer',tipo:'sel',ops:rot.map(p=>p.rot),obrig:true},...Cs.map(campo),
+      {k:'_mapa',tipo:'html',html:()=>'<button type="button" class="fin-bt mini" data-os-mapa><i class="fas fa-map-location-dot"></i> Marcar no mapa</button>'},
       {k:'obs',label:'Observação para quem vai fazer',tipo:'area',linhas:2,inteira:true}],
-      validar:(o,r)=>{const p=rot.find(x=>x.rot===o.para);if(!p)return 'Escolha quem vai fazer.';
+      validar:(o,r)=>{o.titulo_obra=ob;o.data=dia;if(!podeMexerDiaOs(ob,dia))return 'Este dia fechou — só o Administrador reabre.';
+        const p=rot.find(x=>x.rot===o.para);if(!p)return 'Escolha quem vai fazer.';
         const e=Cs.map(c=>erroOs(c,o[c.id])).find(Boolean);if(e)return e+'.';
-        if(r){const at=todasOs().find(x=>x.os_uid===r.os_uid);if(at&&at.concluida_em)return 'Esta ordem acabou de ser concluída — não dá mais para alterar.';
+        if(o.ponto){const g=pontoOs(o.ponto);o.ponto=`${g.lat}, ${g.lng}`;}
+        if(r){const at=todasOs().find(x=>x.os_uid===r.os_uid);if(at&&at.concluida_em)return 'Esta ordem acabou de ser encerrada — não dá mais para alterar.';
           if(at&&fotosOs(at).length&&String(at.para_id)!==p.id)return 'A execução já começou: não dá para trocar quem vai fazer.';
-          if(at&&fotosOs(at).length&&at.titulo_obra!==o.titulo_obra)return 'A execução já começou: não dá para trocar a obra.';
-          // endereço novo: o ponto do mapa do endereço antigo não vale mais
-          if(at)['ponto','ponto_em','ponto_por'].forEach(k=>{o[k]=at.endereco===o.endereco?at[k]||'':'';});}
+          if(at&&at.ponto!==o.ponto){o.ponto_por=o.ponto?eu().nome+' (programação)':'';o.ponto_em=o.ponto?new Date().toISOString():'';}}
+        else if(o.ponto){o.ponto_por=eu().nome+' (programação)';o.ponto_em=new Date().toISOString();}
         o.para=p.nome;o.para_id=p.id;
         if(!r){o.tipo='os_servico';o.os_uid=uidOs;o._ins_uid=uidOs;o.programado_por=eu().nome;o.programado_por_id=eu().id;o.programado_em=new Date().toISOString();}
         return '';},
+      antes:async()=>{if(!reg&&!diaOsReg(ob,dia))await gravarDiaOs(ob,dia,{});},
       depois:async o=>{if(!(reg&&String(reg.para_id)===String(o.para_id)))await avisarOs([o.os_uid],o.para);}};
-    const j=formulario(cfg,reg?{...reg,para:atual?atual.rot:reg.para}:null);
-    if(j)j.addEventListener('input',ev=>{const e=ev.target;if(e.closest('[data-os-numf]')){const v=soNumOs(e.value);if(v!==e.value)e.value=v;}});
+    const j=formulario(cfg,reg?{...reg,para:atual?atual.rot:reg.para}:null);if(!j)return;
+    const q=k=>j.querySelector(`[data-f="${k}"]`);q('titulo_obra').value=ob;q('data').value=dia;
+    j.addEventListener('input',ev=>{const e=ev.target;if(e.closest('[data-os-numf]')){const v=soNumOs(e.value);if(v!==e.value)e.value=v;}});
+    j.addEventListener('click',ev=>{if(!ev.target.closest('[data-os-mapa]'))return;mapaExatoOs({endereco:q('endereco').value,titulo_obra:ob,ponto:q('ponto').value},g=>{q('ponto').value=`${g.lat}, ${g.lng}`;});});
     return j;}
+  /* MARCAR NO MAPA — o PONTO EXATO: o endereço em texto só dá a referência mais próxima; aqui a pessoa põe o alfinete no lugar
+     certo (com a foto do satélite) e o caminho passa a ir para essas coordenadas. Grátis: OpenStreetMap e Esri. */
+  function mapaExatoOs(o,usar){
+    const d=document.createElement('div');d.className='pm-pop os-mx';
+    d.innerHTML=`<div class="pm-pop-box os-mx-box"><div class="os-mx-cab"><b>Marcar o ponto exato</b><small>Toque no mapa (ou arraste o alfinete) no lugar exato do serviço. ${fe(o.endereco||'')}</small></div><div class="os-mx-mapa" data-m></div>
+      <div class="av-bts os-mx-bts"><button type="button" class="fin-bt" data-aqui><i class="fas fa-location-crosshairs"></i> Onde estou</button><button type="button" class="fin-bt" data-sat>Ruas</button><span style="flex:1"></span><button type="button" class="fin-bt" data-n>Cancelar</button><button type="button" class="fin-bt pri" data-s disabled>Usar este ponto</button></div></div>`;
+    document.body.appendChild(d);let mk=null,mp=null;const fechar=()=>d.remove();
+    d.querySelector('[data-n]').onclick=fechar;
+    leaflet().then(async()=>{const L=window.L,p0=pontoOs(o.ponto);mp=L.map(d.querySelector('[data-m]'),{zoomControl:true}).setView(p0?[p0.lat,p0.lng]:[-14.86,-40.84],p0?19:13);
+      const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}),rua=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap',referrerPolicy:'strict-origin-when-cross-origin'});
+      let emSat=true;sat.addTo(mp);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(mp);
+      d.querySelector('[data-sat]').onclick=ev=>{emSat=!emSat;if(emSat){mp.removeLayer(rua);sat.addTo(mp);ev.target.textContent='Ruas';}else{mp.removeLayer(sat);rua.addTo(mp);ev.target.textContent='Satélite';}};
+      const por=(lat,lng)=>{if(mk)mk.setLatLng([lat,lng]);else{mk=L.marker([lat,lng],{draggable:true,icon:L.divIcon({className:'os-pin',html:'<i class="fas fa-location-dot"></i>',iconSize:[30,40],iconAnchor:[15,38]})}).addTo(mp);}d.querySelector('[data-s]').disabled=false;};
+      if(p0)por(p0.lat,p0.lng);
+      mp.on('click',ev=>por(ev.latlng.lat,ev.latlng.lng));
+      d.querySelector('[data-aqui]').onclick=async()=>{const g=await gpsExato();if(!g)return toast('Não consegui a localização deste aparelho.','error');por(g.lat,g.lng);mp.setView([g.lat,g.lng],19);};
+      d.querySelector('[data-s]').onclick=()=>{const p=mk.getLatLng();usar({lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)});fechar();};
+      // sem ponto: vai para perto do endereço (a referência mais próxima) para a pessoa achar o lugar exato
+      if(!p0&&(o.endereco||o.titulo_obra)){const busca=async q=>{try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(q));const x=(await r.json())[0];return x?[+x.lat,+x.lon]:null;}catch(e){return null;}};
+        const g=(o.endereco&&await busca(endBuscaOs(o)))||await busca(Tempo.cidadeObra(o.titulo_obra)||'');if(g&&d.isConnected)mp.setView(g,o.endereco?17:14);}
+    }).catch(e=>{toast(e.message||'Não consegui abrir o mapa.','error');fechar();});}
   // a posição mais exata que o aparelho conseguir (espera o GPS firmar: para em 15 m de precisão ou em 20 s)
   const gpsExato=()=>new Promise(ok=>{if(!navigator.geolocation)return ok(null);let m=null,w=null,t=null;const fim=()=>{clearTimeout(t);try{navigator.geolocation.clearWatch(w);}catch(e){}ok(m);};t=setTimeout(fim,20000);
     w=navigator.geolocation.watchPosition(p=>{const a=p.coords;if(!m||a.accuracy<m.prec)m={lat:a.latitude,lng:a.longitude,prec:Math.round(a.accuracy||0),fonte:'celular'};if(m.prec<=15)fim();},e=>{if(e&&e.code===1)fim();},{enableHighAccuracy:true,maximumAge:0,timeout:20000});});
@@ -14842,46 +14940,55 @@ const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).spl
   const oQueFezOs=o=>new Promise(ok=>{const d=document.createElement('div');d.className='pm-pop os-fez';d.innerHTML=`<div class="pm-pop-box" style="max-width:480px"><div style="padding:20px"><b style="font:800 17px Manrope,Inter,sans-serif;display:block;margin-bottom:4px">Encerrar a ${fe(numOs(o))}</b><label style="display:block;font:600 14px Inter,sans-serif;margin:10px 0 6px" for="os-fez-t">O que você fez no local? <span style="color:#D92D20">*</span></label><textarea id="os-fez-t" rows="4" maxlength="1000" style="width:100%;box-sizing:border-box;border:1px solid #D0D5DD;border-radius:10px;padding:10px;font:500 14px Inter,sans-serif">${fe(o.obs_exec||'')}</textarea><small class="t-err" data-e style="display:block;min-height:18px"></small><div class="av-bts" style="justify-content:flex-end"><button type="button" class="fin-bt" data-n>Voltar</button><button type="button" class="fin-bt pri" data-s>Encerrar serviço</button></div></div></div>`;
     document.body.appendChild(d);const t=d.querySelector('textarea');setTimeout(()=>t.focus(),50);
     d.querySelector('[data-n]').onclick=()=>{d.remove();ok(null);};d.querySelector('[data-s]').onclick=()=>{const v=t.value.trim();if(v.length<3){d.querySelector('[data-e]').textContent='Escreva o que você fez para encerrar.';t.focus();return;}d.remove();ok(v);};});
-  // ABRIR: o mapa com o caminho, as fotos por fase e o Finalizar (quem recebeu); os outros só veem
+  // ABRIR: o mapa, as fotos por fase, o Encerrar (quem recebeu) e a baixa (quem programou)
   function abrirOs(o0){
-    const uid=o0.os_uid,atual=()=>todasOs().find(x=>x.os_uid===uid)||o0,o=atual(),exec=minhaOs(o)&&!o.concluida_em,C=cfgOs(),prog=podeProgOs(),dono=ehAdmRdo()||(prog&&meusIdsRdo().includes(String(o.programado_por_id)));
-    const lin=(r,v)=>v?`<div><small>${r}</small><span>${v}</span></div>`:'',fim=GS.gps.de({lat:o.fim_lat,lng:o.fim_lng}),sub={inicio:0,durante:0,fim:0};
-    const fasesHtml=()=>{const F=fotosOs(atual());return FASES_OS.map(([k,rot,mx])=>{const L=F.filter(f=>f.fase===k),cheio=L.length+sub[k]>=mx;
-      return `<div class="os-fase"><div class="os-fase-cab"><b>${rot}</b><small class="${exec&&!L.length?'t-err':''}">${L.length} de ${mx}${exec&&!L.length?' — falta pelo menos 1':''}</small></div><div class="os-fotos">${L.map(f=>`<div class="os-foto"><img ${GS.fotoSis.attrs(f)} alt="Foto — ${rot}" data-os-ver="${fe(f.foto_uid)}">${exec?`<button type="button" data-os-tira="${fe(f.rowid)}" title="Tirar esta foto" aria-label="Tirar esta foto">×</button>`:''}</div>`).join('')}${'<div class="os-foto os-sobe"><i class="fas fa-spinner fa-spin"></i></div>'.repeat(sub[k])}${exec&&!cheio?`<label class="os-foto os-mais"><i class="fas fa-camera"></i><span>Foto</span><input type="file" accept="image/*" multiple hidden data-os-up="${k}"></label>`:''}${!exec&&!L.length?'<small class="rv-dica">sem foto</small>':''}</div></div>`;}).join('');};
+    const uid=o0.os_uid,atual=()=>todasOs().find(x=>x.os_uid===uid)||o0,o=atual(),exec=minhaOs(o)&&!o.concluida_em,C=cfgOs(),prog=podeProgOs(),dono=ehAdmRdo()||(prog&&meusIdsRdo().includes(String(o.programado_por_id))),diaOk=podeMexerDiaOs(o.titulo_obra,o.data);
+    const lin=(r,v)=>v?`<div><small>${r}</small><span>${v}</span></div>`:'',fim=GS.gps.de({lat:o.fim_lat,lng:o.fim_lng}),sub={inicio:0,durante:0,fim:0},p0=pontoOs(o.ponto);
+    const fasesHtml=()=>{const F=fotosOs(atual());return FASES_OS.map(([k,rot,mx])=>{const L=F.filter(f=>f.fase===k),cheio=L.length+sub[k]>=mx,falta=exec&&L.length<mx;
+      return `<div class="os-fase"><div class="os-fase-cab"><b>${rot}</b><small class="${falta?'t-err':''}">${L.length} de ${mx}${falta?` — faltam ${mx-L.length}`:''}</small></div><div class="os-fotos">${L.map(f=>`<div class="os-foto"><img ${GS.fotoSis.attrs(f)} alt="Foto — ${rot}" data-os-ver="${fe(f.foto_uid)}">${exec?`<button type="button" data-os-tira="${fe(f.rowid)}" title="Tirar esta foto" aria-label="Tirar esta foto">×</button>`:''}</div>`).join('')}${'<div class="os-foto os-sobe"><i class="fas fa-spinner fa-spin"></i></div>'.repeat(sub[k])}${exec&&!cheio?`<label class="os-foto os-mais"><i class="fas fa-camera"></i><span>Foto</span><input type="file" accept="image/*" multiple hidden data-os-up="${k}"></label>`:''}${!exec&&!L.length?'<small class="rv-dica">sem foto</small>':''}</div></div>`;}).join('');};
     const bts=[];
-    if(prog&&!o.concluida_em)bts.push({html:'<i class="fas fa-pen"></i> Alterar',acao:async()=>{setTimeout(()=>formOs(atual()),0);}});
-    if(dono&&!o.concluida_em)bts.push({html:'<i class="fas fa-trash"></i> Excluir',acao:async()=>{if(!(await vxPergunta(`Excluir a ${numOs(o)}?`,'Ela vai para a Lixeira — dá para restaurar em até 15 dias.','Sim, excluir','Não')))return false;await executar(()=>excluir('Planejamento',atual().rowid));toast('Ordem excluída.','success');}});
-    if(prog&&o.concluida_em)bts.push({html:'<i class="fas fa-rotate-left"></i> Reabrir',acao:async()=>{if(!(await vxPergunta(`Reabrir a ${numOs(o)}?`,'Ela deixa de estar concluída e quem recebeu pode mudar as fotos e encerrar de novo.','Sim, reabrir','Não')))return false;
-      await executar(()=>salvar('Planejamento',{...atual(),concluida_em:'',concluida_por:'',fim_lat:'',fim_lng:'',fim_prec:''},atual().rowid));toast('Ordem reaberta.','success');}});
-    if(exec)bts.push({html:'<i class="fas fa-flag-checkered"></i> Encerrar serviço',cls:'pri',acao:async()=>{
+    if(fotosOs(o).length)bts.push({html:'<i class="fas fa-download"></i> Baixar as fotos',acao:async()=>{await baixarFotos(itensFotosOs(atual()),`${numOs(o)} ${o.titulo_obra}`);return false;}});
+    bts.push({html:'<i class="fas fa-file-pdf"></i> PDF',acao:async()=>{await pdfOs([atual()],[o.titulo_obra,numOs(o)],true);return false;}});
+    if(prog&&!o.concluida_em&&diaOk)bts.push({html:'<i class="fas fa-pen"></i> Alterar',acao:async()=>{setTimeout(()=>formOs(atual()),0);}});
+    if(dono&&!o.concluida_em&&diaOk)bts.push({html:'<i class="fas fa-trash"></i> Excluir',acao:async()=>{if(!(await vxPergunta(`Excluir a ${numOs(o)}?`,'Ela vai para a Lixeira — dá para restaurar em até 15 dias.','Sim, excluir','Não')))return false;await executar(()=>excluir('Planejamento',atual().rowid));toast('Ordem excluída.','success');}});
+    if(prog&&o.concluida_em)bts.push({html:'<i class="fas fa-rotate-left"></i> Reabrir',acao:async()=>{if(!(await vxPergunta(`Reabrir a ${numOs(o)}?`,'Ela deixa de estar encerrada (a baixa também sai) e quem recebeu pode mudar as fotos e encerrar de novo.','Sim, reabrir','Não')))return false;
+      await executar(()=>salvar('Planejamento',{...atual(),concluida_em:'',concluida_por:'',fim_lat:'',fim_lng:'',fim_prec:'',baixa:'',baixa_em:'',baixa_por:''},atual().rowid));toast('Ordem reaberta.','success');}});
+    // A BAIXA: quem programou informa se já encerrou a ordem no sistema da contratante
+    if(prog&&o.concluida_em){const bx=v=>async()=>{await executar(()=>salvar('Planejamento',{...atual(),baixa:v,baixa_em:new Date().toISOString(),baixa_por:eu().nome},atual().rowid));toast(v==='sim'?`${numOs(o)} concluída.`:'Anotado: ainda não encerrada no sistema.','success');};
+      if(o.baixa!=='sim')bts.push({html:'<i class="fas fa-xmark"></i> Ainda não encerrei',acao:bx('nao')},{html:'<i class="fas fa-check-double"></i> Já encerrei no sistema',cls:'pri',acao:bx('sim')});
+      else bts.push({html:'<i class="fas fa-rotate-left"></i> Desfazer a baixa',acao:bx('')});}
+    if(exec)bts.push({html:'<i class="fas fa-map-location-dot"></i> Marcar no mapa',acao:async()=>{setTimeout(()=>mapaExatoOs(atual(),g=>gravarPonto(g,'mapa')),0);return false;}},{html:'<i class="fas fa-flag-checkered"></i> Encerrar serviço',cls:'pri',acao:async()=>{
       if(sub.inicio+sub.durante+sub.fim)throw new Error('Espere as fotos terminarem de enviar.');
-      const F=fotosOs(atual()),falta=FASES_OS.filter(([k])=>!F.some(f=>f.fase===k)).map(x=>x[1].toLowerCase());if(falta.length)throw new Error('Falta foto: '+falta.join(', ')+'.');
+      const F=fotosOs(atual()),falta=FASES_OS.map(([k,rot,mx])=>({rot,n:mx-F.filter(f=>f.fase===k).length})).filter(x=>x.n>0);
+      if(falta.length)throw new Error('Faltam fotos: '+falta.map(x=>`${x.n} do ${x.rot.toLowerCase()}`).join(', ')+'. Todas são obrigatórias para encerrar.');
       const fez=await oQueFezOs(atual());if(fez==null)return false;
       UI._showBusy('Pegando a localização exata…');let g;try{g=await gpsExato();}finally{UI._hideBusy();}if(!g)throw new Error('Não consegui a sua localização. Ligue a localização do celular, permita para este site e toque em Encerrar de novo.');
-      const a=atual();if(a.concluida_em)throw new Error('Esta ordem já foi concluída.');
-      await executar(()=>salvar('Planejamento',{...a,obs_exec:fez,...(pontoOs(a.ponto)?{}:{ponto:g.lat.toFixed(6)+', '+g.lng.toFixed(6),ponto_por:eu().nome,ponto_em:new Date().toISOString()}),concluida_em:new Date().toISOString(),concluida_por:eu().nome,fim_lat:g.lat.toFixed(6),fim_lng:g.lng.toFixed(6),fim_prec:g.prec!=null?String(g.prec):''},a.rowid));
-      toast(`${numOs(a)} concluída, com a sua localização.`,'success');}});
+      const a=atual();if(a.concluida_em)throw new Error('Esta ordem já foi encerrada.');
+      await executar(()=>salvar('Planejamento',{...a,obs_exec:fez,...(pontoOs(a.ponto)?{}:{ponto:g.lat.toFixed(6)+', '+g.lng.toFixed(6),ponto_por:eu().nome,ponto_em:new Date().toISOString()}),concluida_em:new Date().toISOString(),concluida_por:eu().nome,fim_lat:g.lat.toFixed(6),fim_lng:g.lng.toFixed(6),fim_prec:g.prec!=null?String(g.prec):'',baixa:''},a.rowid));
+      try{await fetch('https://vixsul.vercel.app/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'os_fim',os_uid:uid})});}catch(e){}
+      toast(`${numOs(a)} encerrada — ${a.programado_por||'quem programou'} foi avisado para dar a baixa.`,'success');}});
+    else if(prog&&!o.concluida_em)bts.push({html:'<i class="fas fa-map-location-dot"></i> Marcar no mapa',acao:async()=>{setTimeout(()=>mapaExatoOs(atual(),g=>gravarPonto(g,'mapa')),0);return false;}});
     const j=janela(numOs(o)+(exec?' — executar':''),`<div class="os-topo"><span data-os-pill>${pillOs(o)}</span> <b>${fe(o.servico)}</b></div>
       <div class="os-info">${lin('Obra',fe(o.titulo_obra))}${lin('Quem vai fazer',fe(o.para))}${lin('Dia',brDe(dt(o.data)))}${lin('Programado por',fe(o.programado_por)+' — '+fe(quandoOs(o.programado_em)))}${C.cols.map(c=>lin(fe(c.n),fe(o['cx_'+c.id]||''))).join('')}${lin('Observação',fe(o.obs||''))}
-        ${o.concluida_em?lin('Concluída por',fe(o.concluida_por)+' — '+fe(quandoOs(o.concluida_em)))+lin('Onde foi encerrada',fim?GS.gps.htmlLink(fim)+(o.fim_prec?` <small style="display:inline">(±${fe(o.fim_prec)} m)</small>`:''):'')+lin('O que foi feito no local',fe(o.obs_exec||'')):''}</div>
-      <div class="os-mapa"><b><i class="fas fa-location-dot"></i> ${fe(o.endereco)}</b>${o.concluida_em?'':`<iframe title="Mapa do endereço" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/maps?q=${encodeURIComponent(destinoOs(o))}&amp;output=embed"></iframe>`}<div class="av-bts">${btsRotaOs(o)}${exec?`<button type="button" class="fin-bt" data-os-ponto><i class="fas fa-location-crosshairs"></i> Estou no local: marcar o ponto exato</button>`:''}</div><small data-os-pt>${o.ponto?`Ponto exato marcado${o.ponto_por?' por '+fe(o.ponto_por):''}: ${fe(o.ponto)}`:exec?'Ponto exato ainda não marcado — entra sozinho na primeira foto do início.':''}</small></div>
+        ${o.concluida_em?lin('Encerrada por',fe(o.concluida_por)+' — '+fe(quandoOs(o.concluida_em)))+lin('Onde foi encerrada',fim?GS.gps.htmlLink(fim)+(o.fim_prec?` <small style="display:inline">(±${fe(o.fim_prec)} m)</small>`:''):'')+lin('O que foi feito no local',fe(o.obs_exec||''))+lin('Baixa no sistema',o.baixa==='sim'?`<b style="color:#067647">Encerrada no sistema</b> — ${fe(o.baixa_por)} ${fe(quandoOs(o.baixa_em))}`:o.baixa==='nao'?`<b class="t-err">Ainda não encerrada</b> — ${fe(o.baixa_por)} ${fe(quandoOs(o.baixa_em))}`:'<b class="t-err">falta a baixa de quem programou</b>'):''}</div>
+      <div class="os-mapa"><b><i class="fas fa-location-dot"></i> ${fe(o.endereco)}</b>${p0?`<div class="os-mapa-l" data-os-lmap></div><small><i class="fas fa-location-crosshairs"></i> Ponto exato${o.ponto_por?' marcado por '+fe(o.ponto_por):''}: ${fe(o.ponto)}</small>`:`${o.concluida_em?'':`<iframe title="Mapa do endereço" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/maps?q=${encodeURIComponent(endBuscaOs(o))}&amp;output=embed"></iframe>`}<small class="t-err"><i class="fas fa-triangle-exclamation"></i> Posição aproximada (pelo endereço). Para o ponto exato, use <b>Marcar no mapa</b>${exec?' ou tire a primeira foto do início no local':''}.</small>`}<div class="av-bts">${btsRotaOs(o)}</div></div>
       <div class="frm-sec"><i class="fas fa-camera"></i> Fotos do serviço</div><div data-os-fases>${fasesHtml()}</div>
-      ${exec?`<p class="vk-dica">Cada foto já fica salva na hora. Ao encerrar, o sistema pergunta o que você fez e pega a sua localização exata.</p>`:''}`,bts,760);
+      ${exec?`<p class="vk-dica">Cada foto já fica salva na hora. Para encerrar: <b>todas as fotos</b> (2 do início, 6 durante e 2 do fim), o que você fez e a sua localização exata.</p>`:''}`,bts,780);
+    if(p0)leaflet().then(()=>{const el=j.querySelector('[data-os-lmap]');if(!el)return;const L=window.L,m=L.map(el).setView([p0.lat,p0.lng],18);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(m);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(m);L.marker([p0.lat,p0.lng],{icon:L.divIcon({className:'os-pin',html:'<i class="fas fa-location-dot"></i>',iconSize:[30,40],iconAnchor:[15,38]})}).addTo(m);}).catch(()=>{});
     const pintar=()=>{const b=j.isConnected&&j.querySelector('[data-os-fases]');if(b){b.innerHTML=fasesHtml();j.querySelector("[data-os-pill]").innerHTML=pillOs(atual());}};
     const recarrega=()=>new Promise(r=>App.init(false,()=>r()));
-    async function marcarPonto(){const g=await gpsExato();if(!g)return false;const a=atual();if(a.concluida_em)return false;await salvar('Planejamento',{...a,ponto:g.lat.toFixed(6)+', '+g.lng.toFixed(6),ponto_prec:String(g.prec),ponto_por:eu().nome,ponto_em:new Date().toISOString()},a.rowid);await recarrega();
-      const b=j.isConnected&&j.querySelector('[data-os-pt]');if(b)b.textContent=`Ponto exato marcado por ${eu().nome}: ${g.lat.toFixed(6)}, ${g.lng.toFixed(6)} (±${g.prec} m)`;const q=j.isConnected&&j.querySelector('.os-mapa iframe');if(q)q.src='https://www.google.com/maps?q='+encodeURIComponent(destinoOs(atual()))+'&output=embed';return true;}
+    async function gravarPonto(g,fonte){const a=atual();if(a.concluida_em&&fonte!=='mapa')return false;await executar(()=>salvar('Planejamento',{...a,ponto:`${(+g.lat).toFixed(6)}, ${(+g.lng).toFixed(6)}`,ponto_prec:g.prec!=null?String(g.prec):'',ponto_por:eu().nome+(fonte==='mapa'?' (no mapa)':' (no local)'),ponto_em:new Date().toISOString()},a.rowid));toast('Ponto exato marcado.','success');return true;}
+    async function pontoAuto(){const g=await gpsExato();if(!g)return;const a=atual();if(a.concluida_em||pontoOs(a.ponto))return;await salvar('Planejamento',{...a,ponto:g.lat.toFixed(6)+', '+g.lng.toFixed(6),ponto_prec:String(g.prec),ponto_por:eu().nome+' (no local)',ponto_em:new Date().toISOString()},a.rowid);await recarrega();}
     async function subir(fase,file){const t=file.lastModified?new Date(file.lastModified):new Date(),a=atual(),rot=(FASES_OS.find(x=>x[0]===fase)||[])[1],hora=t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
       const gps=await GS.gps.daFoto(file,8000).catch(()=>null),st=await carimbar(file,`${t.toLocaleDateString('pt-BR')} ${hora} · ${rot}`,`${numOs(a)} · ${String(a.servico).slice(0,50)}`,gps?`Local: ${GS.gps.txt(gps)}${gps.prec?` (±${gps.prec} m)`:''}`:'');
       const f=await GS.fotoSis.soGuardar(a.titulo_obra,st);
       await salvar('Planejamento',{tipo:'os_foto',titulo_obra:a.titulo_obra,os_uid:uid,fase,quando:new Date().toISOString(),tirada:t.toISOString(),...f,...GS.gps.campos(gps),_ins_uid:f.foto_uid,data_lancamento:todayDateTime()},null);}
     j.addEventListener('change',async ev=>{const i=ev.target.closest('[data-os-up]');if(!i)return;const k=i.dataset.osUp,[,rot,mx]=FASES_OS.find(x=>x[0]===k),livre=mx-sub[k]-fotosOs(atual()).filter(f=>f.fase===k).length;
-      const fs=[...i.files].filter(f=>/^image\//.test(f.type||'image/')),usa=fs.slice(0,Math.max(0,livre));if(fs.length>usa.length)toast(`${rot}: cabem até ${mx} fotos — ${fs.length-usa.length} ficou de fora.`,'info');if(!usa.length)return;
+      const fs=[...i.files].filter(f=>/^image\//.test(f.type||'image/')),usa=fs.slice(0,Math.max(0,livre));if(fs.length>usa.length)toast(`${rot}: cabem ${mx} fotos — ${fs.length-usa.length} ficou de fora.`,'info');if(!usa.length)return;
       sub[k]+=usa.length;pintar();
       for(const f of usa){try{await subir(k,f);await recarrega();}catch(e){toast(e.message||'Não consegui salvar a foto.','error');}sub[k]--;pintar();}
-      if(k==='inicio'&&!pontoOs(atual().ponto))marcarPonto().catch(()=>{});});
+      if(k==='inicio'&&!pontoOs(atual().ponto))pontoAuto().catch(()=>{});});
     j.addEventListener('click',async ev=>{
-      const pt=ev.target.closest('[data-os-ponto]');if(pt){pt.disabled=true;let ok=false;try{ok=await marcarPonto();}catch(e){pt.disabled=false;return toast(e.message||String(e),'error');}pt.disabled=false;return toast(ok?'Ponto exato marcado.':'Não consegui a localização. Ligue-a no celular e permita para este site.',ok?'success':'error');}
       const v=ev.target.closest('[data-os-ver]');if(v){const L=fotosOs(atual()),i=L.findIndex(f=>f.foto_uid===v.dataset.osVer);return verFotosHor(L.map(f=>({uid:f.foto_uid,thumb:f.thumb_uid,tit:`${numOs(o)} · ${(FASES_OS.find(x=>x[0]===f.fase)||[])[1]||''} · ${quandoOs(f.tirada||f.quando)}`,gps:GS.gps.de(f)})),i);}
       const x=ev.target.closest('[data-os-tira]');if(x){if(!(await vxPergunta('Tirar esta foto?','Ela vai para a Lixeira.','Sim, tirar','Não')))return;try{await executar(()=>excluir('Planejamento',x.dataset.osTira));}catch(e){toast(e.message||String(e),'error');}pintar();}});
     return j;}
@@ -14926,8 +15033,8 @@ const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).spl
     if(!LOC.dia)LOC.dia=hojeRdo();
     box.onchange=ev=>{const s=ev.target.closest('[data-loc-f]');if(!s)return;LOC[s.dataset.locF]=s.value;pintar();};
     box.onclick=ev=>{const t=ev.target.closest('button[data-rd="aba"]');if(t){RD.aba=t.dataset.rdAba;return renderDiario();}
-      const b=ev.target.closest('[data-loc]');if(!b)return;if(b.dataset.loc==='config')return configLoc(carregar);if(b.dataset.loc==='atual')return carregar();if(b.dataset.loc==='pes'){LOC.pes=b.dataset.id;pintar();}};
-    box.innerHTML=`<div class="fin-wrap">${abasRdo()}${cab('Localização','Onde estão os celulares da empresa — só das pessoas que você escolheu e que confirmaram estar cientes.','<button type="button" class="fin-bt" data-loc="atual"><i class="fas fa-rotate"></i> Atualizar</button><button type="button" class="fin-bt pri" data-loc="config"><i class="fas fa-user-gear"></i> Escolher as pessoas</button>')}<div data-loc-c><div class="fin-card"><div class="fin-vazio">Carregando…</div></div></div></div>`;
+      const b=ev.target.closest('[data-loc]');if(!b)return;if(b.dataset.loc==='config')return configLoc(carregar);if(b.dataset.loc==='pdf')return pdfLoc();if(b.dataset.loc==='atual')return carregar();if(b.dataset.loc==='pes'){LOC.pes=b.dataset.id;pintar();}};
+    box.innerHTML=`<div class="fin-wrap">${abasRdo()}${cab('Localização','Onde estão os celulares da empresa — só das pessoas que você escolheu e que confirmaram estar cientes.','<button type="button" class="fin-bt" data-loc="pdf"><i class="fas fa-file-pdf"></i> PDF</button><button type="button" class="fin-bt" data-loc="atual"><i class="fas fa-rotate"></i> Atualizar</button><button type="button" class="fin-bt pri" data-loc="config"><i class="fas fa-user-gear"></i> Escolher as pessoas</button>')}<div data-loc-c><div class="fin-card"><div class="fin-vazio">Carregando…</div></div></div></div>`;
     const cx=box.querySelector('[data-loc-c]');
     async function carregar(){try{LOC.d=await apiRastro({acao:'painel'});pintar();}catch(e){if(cx.isConnected)cx.innerHTML=`<div class="fin-card"><div class="fin-vazio t-err">${fe(e.message)}</div></div>`;}}
     let vez=0;
@@ -14945,6 +15052,11 @@ const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).spl
     await carregar();
     const tm=setInterval(()=>{if(!cx.isConnected)return clearInterval(tm);if(document.visibilityState==='visible'&&!document.getElementById('fin-ov')?.classList.contains('open')&&!LOC.pes)carregar();},120000);
   }
+  // o PDF da localização: o caminho do dia da pessoa escolhida, ou a última posição de cada um
+  async function pdfLoc(){const d=LOC.d;if(!d)return;const e=s=>fe(String(s==null?'':s)),th='text-align:left;padding:4px 6px;background:#f2f2f7;font-size:9.5px',td='padding:4px 6px;border-top:1px solid #e5e5ea;font-size:10px',lk=q=>`<a href="https://www.google.com/maps?q=${q[1]},${q[2]}">${e(q[1]+', '+q[2])}</a>`;
+    if(LOC.pes){const p=d.pessoas.find(x=>x.id===LOC.pes),pts=(await apiRastro({acao:'ver',uidn:LOC.pes,dia:LOC.dia})).p;if(!pts.length)return toast('Nenhum ponto neste dia.','error');
+      return App._relExportPaginado({titulo:'Localização — caminho do dia',subLinhas:[p?p.nome:'',brDe(dt(LOC.dia))],blocosArr:[`<table style="width:100%;border-collapse:collapse"><tr><th style="${th}">Hora</th><th style="${th}">Local (coordenadas)</th><th style="${th}">Precisão</th><th style="${th}">Fonte</th></tr>${pts.map(q=>`<tr><td style="${td}">${e(horaLoc(q[0]))}</td><td style="${td}">${lk(q)}</td><td style="${td}">${q[3]!=null?'±'+q[3]+' m':''}</td><td style="${td}">${q[4]==='a'?'Traccar':'sistema'}</td></tr>`).join('')}</table>`]});}
+    const P=d.pessoas.filter(x=>x.on);App._relExportPaginado({titulo:'Localização — última posição',subLinhas:[new Date().toLocaleString('pt-BR')],blocosArr:[`<table style="width:100%;border-collapse:collapse"><tr><th style="${th}">Pessoa</th><th style="${th}">Quando</th><th style="${th}">Local</th></tr>${P.map(p=>`<tr><td style="${td}">${e(p.nome)}</td><td style="${td}">${p.ult?e(new Date(p.ult[0]).toLocaleString('pt-BR')):e(p.ciente?'nenhum ponto':'ainda não confirmou que está ciente')}</td><td style="${td}">${p.ult?lk(p.ult):''}</td></tr>`).join('')}</table>`]});}
   async function configLoc(depois){
     let d;try{d=LOC.d||await apiRastro({acao:'painel'});}catch(e){return toast(e.message,'error');}
     const SEM=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],URLT='https://vixsul.vercel.app/api/rastro';
@@ -14968,6 +15080,57 @@ const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).spl
       if(Date.now()-ult>1800000)mandar();};
     setInterval(ver,20000);setTimeout(ver,6000);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-ult>120000)mandar();});})();
+  /* IMPORTAR CUPONS DE COMBUSTÍVEL (04/12 — pedido do dono, como o Importar planilha dos materiais): várias fotos de uma vez;
+     de cada uma sai o dia, o combustível, os litros, o preço do litro e o total, e o abastecimento entra no dia dele.
+     1º o QR code do cupom (NFC-e): a página da SEFAZ dá os números exatos; sem QR legível, a leitura da foto (Groq, grátis).
+     O mesmo combustível em várias linhas (ex.: 34 L + 5,98 L) soma; o total é o valor pago (já com o desconto). */
+  const COMB_RX=/diesel|gasolina|etanol|alcool|álcool|arla|gnv|s-?10\b|s-?500\b/i;
+  const injJs=(url,pronto)=>new Promise((ok,er)=>{if(pronto())return ok();const s=document.createElement('script');s.src=url;s.onload=()=>ok();s.onerror=()=>er(new Error('Não consegui carregar o leitor.'));document.head.appendChild(s);});
+  async function qrDaFoto(file){try{await injJs('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js',()=>window.jsQR);const u=URL.createObjectURL(file);
+    try{const im=await new Promise((ok,er)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=er;i.src=u;});
+      for(const lado of [1600,1000,2400]){const k=Math.min(1,lado/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);const x=c.getContext('2d');x.drawImage(im,0,0,c.width,c.height);
+        const q=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'});if(q&&/^https?:\/\//i.test(q.data))return q.data;}}finally{URL.revokeObjectURL(u);}}catch(e){}return '';}
+  async function lerCupomComb(file){
+    const url=await qrDaFoto(file);
+    if(url){try{const r=await fetch('https://vixsul.vercel.app/api/compra',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'nfce',url})}),j=await r.json();
+      const its=(j&&j.ok&&j.itens||[]).filter(i=>COMB_RX.test(i.desc||''));
+      if(its.length){const nome=its.slice().sort((a,b)=>(b.total||0)-(a.total||0))[0].desc,mesmo=its.filter(i=>cn(i.desc)===cn(nome)),l=mesmo.reduce((s,i)=>s+(+i.qtd||0),0),bruto=mesmo.reduce((s,i)=>s+(+i.total||0),0);
+        const tot=its.length===mesmo.length&&+j.total>0?+j.total:bruto;
+        return {fonte:'QR code (SEFAZ)',data:j.data||'',posto:j.forn||'',combustivel:nome,litros:Math.round(l*1000)/1000,preco_litro:+mesmo[0].pUnit||(l?bruto/l:0),total:Math.round(tot*100)/100,conf:its.length===mesmo.length?'alta':'baixa'};}}catch(e){console.warn('cupom QR',e);}}
+    const imagem=await fotoParaIA(file,1600),ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),50000);
+    try{const r=await fetch('https://vixsul.vercel.app/api/compra',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao:'combustivel',imagem}),signal:ctl.signal}),j=await r.json().catch(()=>null);
+      if(!j||!j.ok)throw new Error((j&&j.msg)||'Não consegui ler o cupom.');return {fonte:'foto',data:j.data,posto:j.posto,combustivel:j.combustivel,litros:j.litros,preco_litro:j.preco_litro,total:j.total,conf:j.confianca||''};}
+    finally{clearTimeout(t);}}
+  function importarCupons(){
+    if(!parteRdo('combustivel'))return toast('Você não acessa o combustível do diário.','error');
+    const L=[];let rodando=false;
+    const n3=v=>v?String(Math.round(v*1000)/1000).replace('.',','):'',dup=x=>abastecimentos(x.ob||'').some(p=>String(p.data)===x.data&&Math.abs(val(p.litros)-x.litros)<0.01&&Math.abs(val(p.valor)-x.total)<0.02);
+    const conf=x=>{const av=[];if(!x.data)av.push('sem o dia');if(!(x.litros>0))av.push('sem os litros');if(!(x.total>0))av.push('sem o total');
+      if(x.litros>0&&x.preco_litro>0&&x.total>0){const c=x.litros*x.preco_litro;if(Math.abs(c-x.total)>Math.max(1,x.total*0.06))av.push(`litros × preço = ${fmt(c)} (o total é ${fmt(x.total)} — confira; pode ser desconto)`);}
+      if(x.data&&x.data>hojeRdo())av.push('dia no futuro');if(x.conf==='baixa')av.push('leitura incerta');return av;};
+    const linha=(x,i)=>x.st==='lendo'?`<tr><td colspan="9"><i class="fas fa-spinner fa-spin"></i> Lendo ${fe(x.nome)}…</td></tr>`:x.st==='erro'?`<tr><td colspan="9" class="t-err">${fe(x.nome)}: ${fe(x.msg)}</td></tr>`
+      :`<tr data-ci="${i}"><td><input type="checkbox" data-c="ok" ${x.ok?'checked':''} aria-label="Lançar"></td><td><input type="date" data-c="data" value="${fe(x.data||'')}" max="${hojeRdo()}"></td><td><input data-c="combustivel" value="${fe(x.combustivel||'')}"></td><td><input data-c="litros" inputmode="decimal" value="${fe(n3(x.litros))}"></td><td><input data-c="preco_litro" inputmode="decimal" value="${fe(n3(x.preco_litro))}"></td><td><input data-c="total" inputmode="decimal" value="${fe(n3(x.total))}"></td><td><input data-c="posto" value="${fe(x.posto||'')}"></td><td><input data-c="maquina" list="rdo-maq-lista" value="${fe(x.maquina||MAQ_FIXA)}"></td><td><small>${fe(x.fonte)}</small>${x.av.length?`<small class="t-err">${fe(x.av.join(' · '))}</small>`:''}${x.dup?'<small class="t-err">já lançado neste dia</small>':''}</td></tr>`;
+    const j=janela('Importar cupons de combustível',`<p class="vk-dica">Escolha as fotos dos cupons do posto (pode ser várias de uma vez). O sistema lê o <b>QR code</b> do cupom (os números da SEFAZ, exatos); sem QR legível, lê a foto. Confira e clique em <b>Lançar</b>: cada abastecimento entra no dia dele, com a foto do cupom.</p>
+      <div class="fin-linha"><div class="fin-fld"><label>Obra <span class="obg">*</span></label><select data-ob><option value="">Selecione a obra…</option>${obrasNomes().map(o=>`<option ${o===RD.obra?'selected':''}>${fe(o)}</option>`).join('')}</select></div>
+        <div class="fin-fld"><label>Fotos dos cupons</label><label class="fin-bt pri" style="justify-content:center"><i class="fas fa-images"></i> Escolher as fotos<input type="file" accept="image/*" multiple hidden data-arq></label></div></div>
+      <datalist id="rdo-maq-lista">${MAQS_RDO().map(e=>`<option value="${fe(e)}">`).join('')}</datalist>
+      <div class="rdo-tabw" style="margin-top:10px"><table class="rdo-tabc os-cupons" data-sem-ordem><thead><tr><th></th><th>Dia</th><th>Combustível</th><th>Litros</th><th>R$ por litro</th><th>Total pago</th><th>Posto</th><th>Máquina</th><th>Leitura</th></tr></thead><tbody data-b><tr><td colspan="9" class="rv-dica">Nenhuma foto ainda.</td></tr></tbody></table></div>`,
+      [{html:'<i class="fas fa-gas-pump"></i> Lançar',cls:'pri',acao:async jj=>{if(rodando)throw new Error('Espere terminar de ler as fotos.');ler();const ob=jj.querySelector('[data-ob]').value;if(!ob)throw new Error('Escolha a obra.');
+        const V=L.filter(x=>x.st==='ok'&&x.ok);if(!V.length)throw new Error('Marque pelo menos um cupom.');
+        const ruim=V.find(x=>!x.data||!(x.litros>0)||!(x.total>0)||x.data>hojeRdo());if(ruim)throw new Error(`${ruim.nome}: confira o dia, os litros e o total.`);
+        const fech=V.filter(x=>diaFechadoRdo(ob,x.data));if(fech.length&&!ehAdmRdo())throw new Error(`O dia ${brDe(dt(fech[0].data))} está fechado — só o Administrador lança nele.`);
+        await executar(async()=>{for(const x of V){const f=await GS.fotoSis.soGuardar(ob,x.file);
+          await salvar('Planejamento',{tipo:'abastecimento',titulo_obra:ob,data:x.data,maquina:x.maquina||MAQ_FIXA,combustivel:x.combustivel||'',litros:String(Math.round(x.litros*100)/100),valor:x.total.toFixed(2),preco_litro:x.preco_litro?String(x.preco_litro):'',fornecedor:String(x.posto||'').toLocaleUpperCase('pt-BR'),obs:'Importado do cupom'+(x.fonte?' ('+x.fonte+')':''),cupom_foto:{uid:f.foto_uid,thumb:f.thumb_uid},_ins_uid:x.uid,data_lancamento:todayDateTime()},null);}});
+        toast(`${V.length} abastecimento${V.length>1?'s':''} lançado${V.length>1?'s':''} nos dias — em ${ob}.`,'success');}}],1100);
+    const tb=j.querySelector('[data-b]'),pintar=()=>{tb.innerHTML=L.length?L.map(linha).join(''):'<tr><td colspan="9" class="rv-dica">Nenhuma foto ainda.</td></tr>';};
+    const ler=()=>{tb.querySelectorAll('tr[data-ci]').forEach(tr=>{const x=L[+tr.dataset.ci],g=k=>tr.querySelector(`[data-c="${k}"]`);x.ok=g('ok').checked;x.data=g('data').value;x.combustivel=g('combustivel').value.trim();x.posto=g('posto').value.trim();x.maquina=g('maquina').value.trim();['litros','preco_litro','total'].forEach(k=>{x[k]=numBR(g(k).value)||0;});x.ob=j.querySelector('[data-ob]').value;x.av=conf(x);x.dup=dup(x);});};
+    j.addEventListener('change',async ev=>{
+      if(ev.target.matches('[data-ob]')||ev.target.closest('tr[data-ci]')){ler();pintar();return;}
+      const i=ev.target.closest('[data-arq]');if(!i)return;const fs=[...i.files].filter(f=>/^image\//.test(f.type||'image/'));i.value='';if(!fs.length)return;
+      const novos=fs.map(f=>({file:f,nome:f.name||'foto',st:'lendo',uid:'cb'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}));L.push(...novos);pintar();rodando=true;
+      for(const x of novos){try{Object.assign(x,await lerCupomComb(x.file),{st:'ok',maquina:MAQ_FIXA,ob:j.querySelector('[data-ob]').value});x.av=conf(x);x.dup=dup(x);x.ok=!x.dup;}catch(e){x.st='erro';x.msg=e.message||String(e);}if(j.isConnected){ler();pintar();}}
+      rodando=false;});
+    return j;}
   function renderDiario(){
     const box=document.getElementById('eng-diario');if(!box)return;
     // (Materiais e Combustível deixaram de ser abas em 24/11: ficam dentro de cada dia)
@@ -15045,7 +15208,7 @@ const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).spl
           <div class="pm-dia2-bt rdo-bts">${bts}</div></div>
           <div class="eng-dia-txt rdo-corpo rdo-resumo">${quem}${!vazio&&(fech||F.length>1)?'<b class="rdo-res-tit">Resumo do dia</b>':''}${corpo}</div></article>`;};
     box.innerHTML=`<div class="fin-wrap">${abasRdo()}
-      ${cab('Diário de obra','O registro de cada dia de obra — tempo, equipe, máquinas, serviços, ocorrências, fotos, insumos e combustível, tudo dentro do dia. É a prova que sustenta pedido de aditivo de prazo (dias de chuva) e a defesa em qualquer questionamento da fiscalização. Os dias <b>aparecem sozinhos às 6h</b> nas obras do Diário automático; <b>cada dia fecha às 19h</b> (ou antes, em <b>Fechar o dia</b>) e só o Administrador reabre.',`${GS.selMes(RD.mes==='__todos'?'':RD.mes,'data-rd="mes"',nAntes,0).replace('</select>',`<option value="__todos" ${RD.mes==='__todos'?'selected':''}>Todos os meses</option></select>`)}${ehAdmRdo()?`<button type="button" class="fin-bt" data-rd="config" title="Os campos do dia, as funções do efetivo e quem acessa cada parte do dia"><i class="fas fa-sliders"></i> Configurar o diário</button><button type="button" class="fin-bt" data-rd="auto" title="Escolher as obras em que o diário do dia é criado sozinho às 6h"><i class="fas fa-clock"></i> Diário automático${nAuto?` (${nAuto})`:''}</button>`:''}${parteRdo('materiais')?'<button type="button" class="fin-bt" data-rd="importar" title="Lançar a planilha de materiais (cada aba um dia) nos dias do diário"><i class="fas fa-file-import"></i> Importar planilha</button>':''}${parteRdo('combustivel')?'<button type="button" class="fin-bt" data-rd="res-comb" title="Litros e valores do combustível de uma data até outra"><i class="fas fa-gas-pump"></i> Combustível por período</button>':''}<button type="button" class="fin-bt" data-rd="baixar-todas" title="Baixar as fotos dos dias que estão na lista (num arquivo .zip)"><i class="fas fa-download"></i> Baixar fotos</button><button type="button" class="fin-bt" data-rd="pdf">Exportar PDF</button>`)}
+      ${cab('Diário de obra','O registro de cada dia de obra — tempo, equipe, máquinas, serviços, ocorrências, fotos, insumos e combustível, tudo dentro do dia. É a prova que sustenta pedido de aditivo de prazo (dias de chuva) e a defesa em qualquer questionamento da fiscalização. Os dias <b>aparecem sozinhos às 6h</b> nas obras do Diário automático; <b>cada dia fecha às 19h</b> (ou antes, em <b>Fechar o dia</b>) e só o Administrador reabre.',`${GS.selMes(RD.mes==='__todos'?'':RD.mes,'data-rd="mes"',nAntes,0).replace('</select>',`<option value="__todos" ${RD.mes==='__todos'?'selected':''}>Todos os meses</option></select>`)}${ehAdmRdo()?`<button type="button" class="fin-bt" data-rd="config" title="Os campos do dia, as funções do efetivo e quem acessa cada parte do dia"><i class="fas fa-sliders"></i> Configurar o diário</button><button type="button" class="fin-bt" data-rd="auto" title="Escolher as obras em que o diário do dia é criado sozinho às 6h"><i class="fas fa-clock"></i> Diário automático${nAuto?` (${nAuto})`:''}</button>`:''}${parteRdo('materiais')?'<button type="button" class="fin-bt" data-rd="importar" title="Lançar a planilha de materiais (cada aba um dia) nos dias do diário"><i class="fas fa-file-import"></i> Importar planilha</button><button type="button" class="fin-bt" data-rd="cupons" title="Fotos dos cupons do posto: o dia, os litros, o preço e o total entram no dia do abastecimento"><i class="fas fa-receipt"></i> Importar cupons</button>':''}${parteRdo('combustivel')?'<button type="button" class="fin-bt" data-rd="res-comb" title="Litros e valores do combustível de uma data até outra"><i class="fas fa-gas-pump"></i> Combustível por período</button>':''}<button type="button" class="fin-bt" data-rd="baixar-todas" title="Baixar as fotos dos dias que estão na lista (num arquivo .zip)"><i class="fas fa-download"></i> Baixar fotos</button><button type="button" class="fin-bt" data-rd="pdf">Exportar PDF</button>`)}
       <div class="fin-filtros"><select class="filter-select" data-rd="obra"><option value="">Todas as obras</option>${obrasNomes().map(o=>`<option ${RD.obra===o?'selected':''}>${fe(o)}</option>`).join('')}</select>
         ${autores.length>1?`<select class="filter-select" data-rd="autor"><option value="">Todos os usuários</option>${autores.map(a=>`<option ${RD.autor===a?"selected":""}>${fe(a)}</option>`).join("")}</select>`:""}</div>
       <div class="fin-kpis">${kpi('','Dias registrados',cheios.length,RD.obra?'nesta obra':'somando as obras')}${kpi(chuva?'laranja':'verde','Dias com chuva',chuva,'manhã ou tarde')}${kpi('','Efetivo médio',efMed?n2(efMed).replace(',00',''):'—','pessoas por dia registrado')}${kpi('','Diesel',lPer?fmtQtd(lPer)+' L':'—',abPer.length?`${abPer.length} abastecimento${abPer.length>1?'s':''} · ${fmt(abPer.reduce((s,p)=>s+val(p.valor),0))}`:(RD.mes==='__todos'?'todos os meses':'no mês'))}${kpi('','Fotos dos dias',lista.reduce((s,r)=>s+Eng.fotosDoDia(r.titulo_obra,r.data).length,0),'ligadas pela obra e pela data')}</div>
@@ -15059,6 +15222,7 @@ const e=endMapaOs(o.endereco),c=Tempo.cidadeObra(o.titulo_obra)||'',c1=cn(c).spl
     box.onclick=ev=>{const b=ev.target.closest('button[data-rd]');if(!b)return;const a=b.dataset.rd;if(a==='aba'){RD.aba=b.dataset.rdAba;return renderDiario();}const r=App._rdoLista[+b.dataset.i];
       if(a==='config')return configurarRdo();
       if(a==='importar')return importarPlanilhaMat();
+      if(a==='cupons')return importarCupons();
       // máquina alugada (no resumo do mês): os abastecimentos do período, o aluguel e as exportações
       if(a==='abast-lista')return listaAbast(b.dataset.obn||'');
       if(a==='aluguel')return listaAluguel(b.dataset.obn||'');
@@ -28282,7 +28446,7 @@ textarea[data-rv-cola]{width:100%;font-family:inherit;}
    versão nova em cada aba, para nunca ficar recarregando sem parar.
    A CADA PUBLICAÇÃO: trocar a VERSÃO abaixo e a do versao.json (na raiz e em public/) — as duas iguais. */
 (function(){
-  const VERSAO='2026-12-02c';window.VX_VERSAO=VERSAO;
+  const VERSAO='2026-12-04a';window.VX_VERSAO=VERSAO;
   let ultima=0,pendente=null;
   const ocupado=()=>!!(App&&App.state&&App.state._busy)||!!document.querySelector('#fin-ov.open,.modal-overlay.open,.pm-pop,.vx-perg-ov,.confirm-overlay.open');
   async function tentar(){
@@ -29022,6 +29186,7 @@ button.vx-baixar:hover,.rdo-lb-cab button[data-lb-baixar]:hover{background:#1652
 .rdo-quem{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;} .rdo-quem:empty{display:none;} .rdo-q{display:inline-flex;align-items:center;gap:5px;border:1px solid #E4E9F2;border-radius:99px;padding:4px 10px;font:600 12px Inter,sans-serif;color:#667085;background:#fff;} button.rdo-q.ok{color:#067647;border-color:#ABEFC6;background:#ECFDF3;cursor:pointer;} .rdo-res-tit{display:block;font:800 12px Inter,sans-serif;color:#1652D8;margin-bottom:4px;}
 .loc-grade{display:grid;grid-template-columns:1fr 280px;gap:12px;} .loc-mapa{height:520px;border-radius:14px;border:1px solid #E4E9F2;z-index:0;} .loc-lista{max-height:520px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:10px;} .loc-lista button,.loc-lista a{border:0;background:none;text-align:left;padding:8px;border-radius:9px;cursor:pointer;color:inherit;text-decoration:none;} .loc-lista button:hover,.loc-lista a:hover{background:#F2F4F7;} .loc-lista b{display:block;font-size:13.5px;} .loc-lista small{color:#667085;} .vx-loc-ic{color:#079455;padding:0 8px;align-self:center;} @media(max-width:760px){.loc-grade{grid-template-columns:1fr;} .loc-mapa{height:360px;}}
 /* programação de serviços (ordens de serviço) */
+.eng-pill.os-baixa{background:#F4F3FF;color:#5925DC;} .os-mapa-l{height:240px;border-radius:9px;z-index:0;} .os-pin{color:#D92D20;font-size:34px;line-height:40px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.5);} .os-mx{z-index:2147483000!important;} .os-mx-box{width:min(960px,96vw);max-width:none!important;padding:12px;display:flex;flex-direction:column;gap:8px;} .os-mx-cab small{display:block;color:#667085;} .os-mx-mapa{height:min(68vh,560px);border-radius:10px;z-index:0;} .os-mx-bts{flex-wrap:wrap;} .os-cupons td input{min-width:80px;} .os-cupons td small{display:block;font-size:11px;} .os-lote .ol-par{min-width:150px;} .os-lote .ol-obs{min-width:160px;} .os-lote .ol-pon{min-width:170px;}
 .os-tabw{overflow-x:auto;} .os-tab{width:100%;border-collapse:collapse;font-size:13px;} .os-tab th{text-align:left;font:800 10px Inter,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#667085;background:#F8FAFC;padding:8px;}
 .os-tab td{padding:8px;border-top:1px solid #F2F4F7;vertical-align:top;} .os-tab td small{display:block;color:#667085;font-size:11.5px;margin-top:2px;} .os-serv{min-width:160px;white-space:pre-line;}
 .os-tab td{white-space:normal;overflow-wrap:anywhere;} .os-tab .os-serv,.os-tab td:nth-child(4){min-width:200px;} .os-num{white-space:nowrap;} .os-tab .os-ac{position:sticky;right:0;background:#fff;text-align:right;white-space:nowrap;vertical-align:middle;box-shadow:-8px 0 8px -8px rgba(16,24,40,.18);} .os-tab th.os-ac{background:#F8FAFC;}

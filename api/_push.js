@@ -218,4 +218,26 @@ async function ordem(p, uids) {
   return { ok: true, aparelhos: s.aparelhos, entregues: s.entregues };
 }
 
-module.exports = { pronto, chaves, inscrever, sair, mandar, mensagens, lidas, anexo, pessoas, estado, limpar, ordem, semTags, OBRA };
+/* ORDEM ENCERRADA por quem executou: avisa quem programou, para dar a baixa no sistema da contratante. Só quem recebeu a
+   ordem pede; uma vez só por ordem. */
+async function ordemFim(p, osUid) {
+  if (!pronto()) return { ok: false, msg: 'As notificações ainda não estão prontas no servidor.' };
+  if (!/^[a-z0-9]{6,40}$/.test(osUid)) return { ok: false, msg: 'Ordem não encontrada.' };
+  const r0 = await fetch(`${URL_SB}/rest/v1/planejamento?select=row_data&row_data->>tipo=eq.os_servico&row_data->>os_uid=eq.${osUid}&order=id.desc&limit=3`, { headers: cab() });
+  if (!r0.ok) throw new Error('banco: erro ' + r0.status);
+  const o = (await r0.json()).map(x => x.row_data || {}).filter(x => !x._lixeira_em)[0];
+  if (!o || !o.concluida_em) return { ok: false, msg: 'Ordem não encontrada.' };
+  if (String(o.para_id || '') !== String(p.app_uid || '') && !p.adm) return { ok: false, msg: 'Só quem executou avisa.' };
+  const prog = String(o.programado_por_id || '');
+  const r = await fetch(`${URL_SB}/rest/v1/usuarios?select=id,cpf,email,tipo_usuario,status&limit=500`, { headers: cab() });
+  if (!r.ok) throw new Error('usuários: erro ' + r.status);
+  const u = (await r.json()).find(x => prog && (String(x.tipo_usuario || '').toLowerCase() === 'externo' ? String(x.email || '').trim().toLowerCase() === prog : String(x.cpf || '').replace(/\D/g, '') === prog.replace(/\D/g, '')));
+  if (!u) return { ok: false, msg: 'Não achei quem programou a ordem.' };
+  const aviso = 'osfim:' + osUid, ja = await ler(`${tipo('mensagem_app')}&row_data->>para=eq.${u.id}&row_data->>aviso=eq.${encodeURIComponent(aviso)}`, 1);
+  if (ja.length) return { ok: true, repetido: true };
+  const num = o.ss ? 'SS ' + o.ss : 'Ordem sem SS';
+  const s = await mandar({ ids: [String(u.id)] }, { titulo: `${num} encerrada — falta a baixa`, texto: `${num} — ${o.servico || ''}\nEndereço: ${o.endereco || ''}\nEncerrada por ${o.concluida_por || ''}\nO que foi feito: ${o.obs_exec || ''}\n\nDê a baixa em Diário de obra › Programação (informe se já encerrou no sistema).`, aviso, urgente: true });
+  return { ok: true, aparelhos: s.aparelhos };
+}
+
+module.exports = { pronto, chaves, inscrever, sair, mandar, mensagens, lidas, anexo, pessoas, estado, limpar, ordem, ordemFim, semTags, OBRA };

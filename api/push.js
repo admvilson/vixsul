@@ -32,6 +32,7 @@ module.exports = async (req, res) => {
         return responder(200, { ...r, ok: r.ok !== false, msg: r.aparelhos ? '' : 'Nenhum aparelho ligado para você ainda.' });
       }
       case 'os': return responder(200, await PU.ordem(p, (Array.isArray(b.os_uid) ? b.os_uid : [b.os_uid]).map(x => String(x || '')).slice(0, 200)));   // avisa quem recebeu uma ordem de serviço
+      case 'os_fim': return responder(200, await PU.ordemFim(p, String(b.os_uid || '')));   // avisa quem programou que a ordem foi encerrada
       case 'mensagens': return responder(200, await PU.mensagens(p));
       case 'lidas': return responder(200, await PU.lidas(p, b.ids));
       case 'anexo': return responder(200, await PU.anexo(p, b.id));
